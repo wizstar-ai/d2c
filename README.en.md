@@ -17,6 +17,7 @@
 
 - [What It Solves](#what-it-solves)
 - [How It Works](#how-it-works)
+- [See It in Action](#see-it-in-action)
 - [Key Features](#key-features)
 - [Supported Stacks](#supported-stacks)
 - [Quick Start](#quick-start)
@@ -62,6 +63,14 @@ flowchart LR
 ```
 
 **Scripts do the measuring, the AI does the writing, and the numbers decide.** Reading designs, scanning the project, browser measurement, and verdict computation are all done by scripts; understanding requirements, choosing components, writing and repairing code are done by the AI assistant. See [The 6-Step Workflow](#the-6-step-workflow) for details.
+
+---
+
+## See It in Action
+
+From a real-world project (a Christmas blind-box campaign page, the combined hover state): Figma design on the left, the browser implementation in the middle, and the diff heatmap on the right. This one scored **0.910 fidelity** with zero structural or graphics alerts — the gold template frame, expanded gift capsule, and photo-replace overlay are all aligned. The residual pixel diff comes from glitter-noise interpolation on the locked cards and font-rendering fallback (the design's custom fonts were not installed), both honestly recorded.
+
+![Compare: Figma design | browser implementation | diff heatmap](docs/showcase/t4-interactive-hover-final-compare.png)
 
 ---
 
