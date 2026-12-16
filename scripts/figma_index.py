@@ -5,7 +5,7 @@ Use this when the user gives:
   1. A PRD / requirement list plus a whole Figma file URL (with or without node-id) or a large Section;
   2. A very tall full-page Frame that should be split into sub-blocks before restoring.
 
-Outputs (in .design-restore/<fileKey>_index/ or .design-restore/<fileKey>_index_<nodeId>/):
+Outputs (in .design-to-code/<fileKey>_index/ or .design-to-code/<fileKey>_index_<nodeId>/):
   index.txt     compact human/agent-readable catalog: #nodeId TYPE "name" WxH children=N texts=[...]
   index.json    structured catalog tree for programmatic inspection
   thumbnails/   optional 1x PNG previews when --thumbnails <id1,id2> is passed to disambiguate drafts

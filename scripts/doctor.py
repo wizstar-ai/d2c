@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Environment doctor & one-click installer for the Design Restore skill.
+"""Environment doctor & one-click installer for the Design to Code skill.
 
 Checks (and optionally installs inside the skill directory without touching any user project):
   1. Python 3.9+ and Pillow>=10.0 (creates `<skill>/.venv` on --install to avoid PEP 668 conflicts)
@@ -256,7 +256,7 @@ def install_missing(skill_dir: Path = SKILL_DIR, force_chromium: bool = False) -
 def format_report(report: Dict[str, object], actions: Optional[List[str]] = None,
                   errors: Optional[List[str]] = None) -> str:
     """Render a compact human-readable checklist."""
-    lines = [f"Design Restore Environment Doctor — {report['status']} ({report['skillDir']})"]
+    lines = [f"Design to Code Environment Doctor — {report['status']} ({report['skillDir']})"]
     if actions:
         lines.append("install actions:")
         lines += [f"  * {a}" for a in actions]

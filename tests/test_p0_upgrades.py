@@ -87,7 +87,7 @@ class TestSvgDedup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            ddir = root / ".design-restore" / "abc_1-0"
+            ddir = root / ".design-to-code" / "abc_1-0"
             ddir.mkdir(parents=True)
             (ddir / "design.json").write_text(json.dumps({
                 "meta": {"fileKey": "abc"},
@@ -176,7 +176,7 @@ class TestReferenceBackground(unittest.TestCase):
 class TestMeasureCliP0Flags(unittest.TestCase):
     def test_parse_args_dismiss_and_ref_bg(self):
         args = measure.parse_args([
-            "--design", ".design-restore/x",
+            "--design", ".design-to-code/x",
             "--url", "http://localhost:5173",
             "--dismiss", ".promo-close",
             "--dismiss", "text=我知道了",
@@ -193,7 +193,7 @@ class TestMeasureCliP0Flags(unittest.TestCase):
             "--ref-bg", "#111111",
         ])
         ns = measure._case_namespace({
-            "design": ".design-restore/a",
+            "design": ".design-to-code/a",
             "dismiss": [".modal-agree"],
             "referenceBackground": "#222222",
         }, base)
@@ -203,7 +203,7 @@ class TestMeasureCliP0Flags(unittest.TestCase):
     def test_invalid_ref_bg_raises_skill_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            ddir = root / ".design-restore" / "abc_1-0"
+            ddir = root / ".design-to-code" / "abc_1-0"
             ddir.mkdir(parents=True)
             (ddir / "design.json").write_text(json.dumps({
                 "meta": {"fileKey": "abc", "referenceScale": 2},

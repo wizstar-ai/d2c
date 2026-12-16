@@ -1,4 +1,4 @@
-"""Tests for the lightweight design-restore skill. Run: python -B -m unittest discover -s tests"""
+"""Tests for the lightweight design-to-code skill. Run: python -B -m unittest discover -s tests"""
 from __future__ import annotations
 
 import contextlib
@@ -50,7 +50,7 @@ class TempProject(unittest.TestCase):
         argv += ["--reference", str(EXAMPLE / "reference.png")] if reference else ["--no-reference"]
         code, out = quiet(figma_fetch.main, argv)
         self.assertEqual(code, 0)
-        return self.root / ".design-restore" / "EXAMPLEcoupon_1-1", json.loads(out)
+        return self.root / ".design-to-code" / "EXAMPLEcoupon_1-1", json.loads(out)
 
 
 class FigmaUrlTest(unittest.TestCase):
@@ -751,7 +751,7 @@ class DetectProjectTest(TempProject):
         (self.root / "src/styles.css").write_text(":root { --color-primary: #3370ff; --radius-md: 6px; }")
         code, _ = quiet(detect_project.main, [str(self.root)])
         self.assertEqual(code, 0)
-        result = json.loads((self.root / ".design-restore/project.json").read_text())
+        result = json.loads((self.root / ".design-to-code/project.json").read_text())
         self.assertEqual(result["framework"]["name"], "react")
         self.assertEqual([u["package"] for u in result["uiLibraries"]], ["antd"])
         self.assertEqual([i["package"] for i in result["iconLibraries"]], ["@ant-design/icons"])
@@ -764,7 +764,7 @@ class DetectProjectTest(TempProject):
     def test_vue_project(self):
         (self.root / "package.json").write_text(json.dumps({"dependencies": {"vue": "^3.5.0", "element-plus": "^2.9.0"}}))
         quiet(detect_project.main, [str(self.root)])
-        result = json.loads((self.root / ".design-restore/project.json").read_text())
+        result = json.loads((self.root / ".design-to-code/project.json").read_text())
         self.assertEqual(result["framework"]["name"], "vue")
         self.assertEqual(result["uiLibraries"][0]["name"], "Element Plus")
 
@@ -920,16 +920,16 @@ class TasksLedgerTest(TempProject):
     def test_set_derives_pending_unmeasured_and_measured_states_automatically(self):
         import tasks
         # T1: already fetched and measured as RESTORED
-        d1 = self.root / ".design-restore" / "KeyA_1-1"
+        d1 = self.root / ".design-to-code" / "KeyA_1-1"
         (d1 / "measure" / "20261213-010000").mkdir(parents=True)
         (d1 / "design.json").write_text("{}", encoding="utf-8")
         (d1 / "measure" / "20261213-010000" / "report.json").write_text(json.dumps({
             "conclusion": "RESTORED",
             "visual": {"fidelity": 0.962, "changedPixelRatio": 0.021},
-            "files": {"diff": ".design-restore/KeyA_1-1/measure/20261213-010000/diff.png"},
+            "files": {"diff": ".design-to-code/KeyA_1-1/measure/20261213-010000/diff.png"},
         }), encoding="utf-8")
         # T2: fetched only, not measured yet
-        d2 = self.root / ".design-restore" / "KeyA_1-2"
+        d2 = self.root / ".design-to-code" / "KeyA_1-2"
         d2.mkdir(parents=True)
         (d2 / "design.json").write_text("{}", encoding="utf-8")
         # T3: not even fetched yet; T4: design missing in Figma
@@ -1008,7 +1008,7 @@ class TasksLedgerTest(TempProject):
         self.assertEqual(s1["readyWave"], {"wave": 1, "tasks": ["T1"], "parallelizable": False})
 
         # Complete T1 -> Wave 2 [T2, T4] unlocks as parallelizable!
-        d1 = self.root / ".design-restore" / "KeyW_10-1"
+        d1 = self.root / ".design-to-code" / "KeyW_10-1"
         (d1 / "measure" / "20261214-010000").mkdir(parents=True)
         (d1 / "design.json").write_text("{}", encoding="utf-8")
         rep_file = d1 / "measure" / "20261214-010000" / "report.json"
@@ -1120,7 +1120,7 @@ class TasksLedgerTest(TempProject):
         self.assertEqual(fake.download_calls, 3)
 
         for slug_id in ("1-1", "1-2", "1-3"):
-            ddir = self.root / ".design-restore" / f"KeyP_{slug_id}"
+            ddir = self.root / ".design-to-code" / f"KeyP_{slug_id}"
             self.assertTrue((ddir / "design.json").is_file())
             self.assertTrue((ddir / "skeleton.html").is_file())
             self.assertTrue((ddir / "reference.png").is_file())
@@ -1220,7 +1220,7 @@ class WeakModelGuardrailsTest(TempProject):
         src.write_text(json.dumps(self.blind_box_like_payload()), encoding="utf-8")
         code, out = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        return self.root / ".design-restore" / "BLINDBOX_20-1", json.loads(out)
+        return self.root / ".design-to-code" / "BLINDBOX_20-1", json.loads(out)
 
     def test_ambient_blur_ellipse_stays_css_not_cropped_svg_graphic(self):
         ddir, _ = self._fetch_blind_box()
@@ -1316,7 +1316,7 @@ class RealBlindBoxPostmortemGuardrailsTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "PBLUR_30-1"
+        ddir = self.root / ".design-to-code" / "PBLUR_30-1"
         self.assertNotIn("filter: blur(32px)", (ddir / "outline.txt").read_text(encoding="utf-8"))
         self.assertNotIn("filter: blur(32px)", (ddir / "skeleton.html").read_text(encoding="utf-8"))
 
@@ -1352,7 +1352,7 @@ class RealBlindBoxPostmortemGuardrailsTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "CONSTR_31-1"
+        ddir = self.root / ".design-to-code" / "CONSTR_31-1"
         outline_txt = (ddir / "outline.txt").read_text(encoding="utf-8")
         self.assertRegex(outline_txt, r'#31:2 RECTANGLE "Snowflake".*width: 23px')
         self.assertRegex(outline_txt, r'#31:2 RECTANGLE "Snowflake".*height: 22px')
@@ -1400,7 +1400,7 @@ class RealBlindBoxPostmortemGuardrailsTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "ROTBG_32-1"
+        ddir = self.root / ".design-to-code" / "ROTBG_32-1"
         skel = (ddir / "skeleton.html").read_text(encoding="utf-8")
         self.assertLess(skel.index('data-figma-node="32:2"'), skel.index('data-figma-node="32:5"'))
         self.assertLess(skel.index('data-figma-node="32:5"'), skel.index('data-figma-node="32:3"'))
@@ -1433,7 +1433,7 @@ class RealBlindBoxPostmortemGuardrailsTest(TempProject):
         src = self.root / "man.json"
         src.write_text(json.dumps(payload), encoding="utf-8")
         quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "MANIFEST_33-1"
+        ddir = self.root / ".design-to-code" / "MANIFEST_33-1"
 
         class FakeAssetClient:
             def images(self, file_key, ids, fmt="svg", scale=1, absolute_bounds=True):
@@ -1591,7 +1591,7 @@ class RealBlindBoxPostmortemGuardrailsTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "CARDTREE_60-1"
+        ddir = self.root / ".design-to-code" / "CARDTREE_60-1"
         skel = (ddir / "skeleton.html").read_text(encoding="utf-8")
         outline_txt = (ddir / "outline.txt").read_text(encoding="utf-8")
 
@@ -1733,7 +1733,7 @@ class MeasureEndToEndTest(TempProject):
         ref_path = self.root / "emoji_ref.png"
         ref_img.save(ref_path)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref_path), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "EMOJI_40-1"
+        ddir = self.root / ".design-to-code" / "EMOJI_40-1"
         (ddir / "assets.json").write_text(json.dumps({
             "outDir": "src/assets/gifts",
             "assets": [{"nodeId": f"40:{2 + i}", "name": f"Gift {i}", "kind": "bitmap-fill",
@@ -1790,7 +1790,7 @@ class MeasureEndToEndTest(TempProject):
         ref_path = self.root / "dyn_ref.png"
         ref_img.save(ref_path)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref_path), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "DYN_50-1"
+        ddir = self.root / ".design-to-code" / "DYN_50-1"
 
         # Page renders a completely different bright-orange dynamic API photo inside 50:2 (32% of card pixels!)
         page_html = (
@@ -1913,7 +1913,7 @@ class MeasureEndToEndTest(TempProject):
         ref_path = self.root / "genbtn_ref.png"
         ref_img.save(ref_path)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref_path), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "GENBTN_70-1"
+        ddir = self.root / ".design-to-code" / "GENBTN_70-1"
 
         # Lazy implementation: swaps gold gradient for blue-purple primary Button gradient AND omits snow layers 70:3 & 70:4
         lazy_html = (
@@ -1973,7 +1973,7 @@ class MeasureEndToEndTest(TempProject):
         ref_path = self.root / "resp_ref.png"
         ref_img.save(ref_path)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref_path), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "RESP_80-1"
+        ddir = self.root / ".design-to-code" / "RESP_80-1"
 
         # 1) Hardcoded 1440px implementation: pixel-perfect at 1440, but spills at 1280 and fails to fill 1920!
         hardcoded_html = (
@@ -2062,7 +2062,7 @@ class MeasureEndToEndTest(TempProject):
         ref_path = self.root / "cliptxt_ref.png"
         ref_img.save(ref_path)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref_path), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "CLIPTXT_90-1"
+        ddir = self.root / ".design-to-code" / "CLIPTXT_90-1"
 
         # 1) Buggy page: omits Headline 90:2 AND adds overflow:hidden on 90:1 (slicing off Santa Hat Mascot's top 12px!)
         buggy_html = (
@@ -2263,7 +2263,7 @@ class InteractiveControlsGuardrailTest(TempProject):
             "--from-json", str(src), "--reference", str(ref), "--project", str(self.root),
         ])
         self.assertEqual(code, 0)
-        return self.root / ".design-restore" / "AGENTHOME_30-1"
+        return self.root / ".design-to-code" / "AGENTHOME_30-1"
 
     def test_skeleton_emits_button_tags_and_input_interactive_comments(self):
         ddir = self._prepare_agent_design()
@@ -2348,7 +2348,7 @@ class BatchAndVisualCompareTest(TempProject):
             "--project", str(self.root),
         ])
         self.assertEqual(code, 0)
-        return self.root / ".design-restore" / "EXAMPLEcoupon_1-1", examples
+        return self.root / ".design-to-code" / "EXAMPLEcoupon_1-1", examples
 
     def test_compose_comparison_creates_triptych_and_caps_oversized_width(self):
         from lib import pixels
@@ -2479,7 +2479,7 @@ class BatchAndVisualCompareTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "OVCRASH_40-1"
+        ddir = self.root / ".design-to-code" / "OVCRASH_40-1"
         outline_txt = (ddir / "outline.txt").read_text(encoding="utf-8")
         self.assertIn("z-index: 1", outline_txt)
         self.assertIn("z-index: 2", outline_txt)
@@ -2619,7 +2619,7 @@ class ProjectResponsiveAndFreeformTest(TempProject):
         src.write_text(json.dumps(payload), encoding="utf-8")
         code, _ = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "FFBOX_60-1"
+        ddir = self.root / ".design-to-code" / "FFBOX_60-1"
         skel = (ddir / "skeleton.html").read_text(encoding="utf-8")
 
         # 1) Full-bleed background uses inset: 0 / width: 100% instead of locked 1320px
@@ -2644,9 +2644,9 @@ class ProjectResponsiveAndFreeformTest(TempProject):
 
     def test_responsive_auto_uses_project_detected_fill_instead_of_excusing_centered_frame_lock(self):
         from lib import responsive
-        # Project was detected as 'fill' in .design-restore/project.json
-        (self.root / ".design-restore").mkdir(parents=True, exist_ok=True)
-        (self.root / ".design-restore" / "project.json").write_text(
+        # Project was detected as 'fill' in .design-to-code/project.json
+        (self.root / ".design-to-code").mkdir(parents=True, exist_ok=True)
+        (self.root / ".design-to-code" / "project.json").write_text(
             json.dumps({"layoutAdaptation": {"detectedStrategy": "fill", "evidence": ["src/layouts/Dashboard.less"]}}),
             encoding="utf-8",
         )
@@ -2716,7 +2716,7 @@ class ProjectResponsiveAndFreeformTest(TempProject):
         ref = self.root / "host_banner_ref.png"
         Image.new("RGBA", (2640, 400), (41, 10, 8, 255)).save(ref)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "HOSTB_70-1"
+        ddir = self.root / ".design-to-code" / "HOSTB_70-1"
 
         # 1) Bad implementation in a 1920px host page with 200px sidebar:
         #    - Sibling "热门工具" fills 1672px, while Banner locks max-width: 1320px; margin: 0 auto!
@@ -2821,7 +2821,7 @@ class ComponentSelectionFactsTest(TempProject):
         src.write_text(json.dumps(self._instance_payload()), encoding="utf-8")
         code, out = quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
         self.assertEqual(code, 0)
-        ddir = self.root / ".design-restore" / "COMPSEL_80-1"
+        ddir = self.root / ".design-to-code" / "COMPSEL_80-1"
         design = json.loads((ddir / "design.json").read_text(encoding="utf-8"))
         by_id = {n["id"]: n for n in design_walk(design["roots"])}
         sel = by_id["80:2"]["component"]
@@ -2878,7 +2878,7 @@ class ComponentSelectionFactsTest(TempProject):
         src = self.root / "compsel_hint.json"
         src.write_text(json.dumps(payload), encoding="utf-8")
         quiet(figma_fetch.main, ["--from-json", str(src), "--no-reference", "--project", str(self.root)])
-        skel = (self.root / ".design-restore" / "COMPSEL_80-1" / "skeleton.html").read_text(encoding="utf-8")
+        skel = (self.root / ".design-to-code" / "COMPSEL_80-1" / "skeleton.html").read_text(encoding="utf-8")
         self.assertIn("REUSE HINT (select)", skel)
         self.assertIn("REUSE HINT (tab)", skel)
 
@@ -2959,7 +2959,7 @@ class AuthSessionMeasureTest(TempProject):
 
         with self.assertRaises(SkillError) as ctx_ss:
             measure.main(["--design", str(ddir), "--url", "http://127.0.0.1:9/p",
-                          "--storage-state", ".design-restore/nope.json", "--project", str(self.root)])
+                          "--storage-state", ".design-to-code/nope.json", "--project", str(self.root)])
         self.assertEqual(ctx_ss.exception.code, "STORAGE_STATE_NOT_FOUND")
 
     def test_storage_state_auto_discovery_and_same_origin_headers_work_without_cross_origin_leak(self):
@@ -2991,7 +2991,7 @@ class AuthSessionMeasureTest(TempProject):
         ImageDraw.Draw(ref_img).rectangle([40, 40, 159, 119], fill=(242, 204, 51, 255))
         ref_img.save(ref)
         quiet(figma_fetch.main, ["--from-json", str(src), "--reference", str(ref), "--project", str(self.root)])
-        ddir = self.root / ".design-restore" / "AUTHC_90-1"
+        ddir = self.root / ".design-to-code" / "AUTHC_90-1"
 
         # 1x1 transparent PNG on cross-origin CDN server to verify custom auth headers NEVER leak cross-origin
         png_buf = io.BytesIO()
@@ -3063,8 +3063,8 @@ class AuthSessionMeasureTest(TempProject):
             self.assertEqual(r_unauth.returncode, 0, r_unauth.stderr)
             self.assertEqual(json.loads(r_unauth.stdout)["conclusion"], "NOT_RESTORED")
 
-            # Case B: Auto-discovered .design-restore/auth.json (Playwright storageState with Cookie + localStorage)
-            auth_file = self.root / ".design-restore" / "auth.json"
+            # Case B: Auto-discovered .design-to-code/auth.json (Playwright storageState with Cookie + localStorage)
+            auth_file = self.root / ".design-to-code" / "auth.json"
             auth_file.write_text(json.dumps({
                 "cookies": [{
                     "name": "sid", "value": "cookie-secret-99",

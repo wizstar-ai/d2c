@@ -9,7 +9,7 @@
 - 3 轮后仍未达到 RESTORED：停止修复，如实报告当前结论、剩余差异和原因。同类问题连续两轮没变化时，说明思路不对，换个角度排查而不是继续微调。
 
 ```bash
-python scripts/measure.py --design .design-restore/<fileKey>_<nodeId> --url http://localhost:5173/page
+python scripts/measure.py --design .design-to-code/<fileKey>_<nodeId> --url http://localhost:5173/page
 ```
 
 ## 2. 测量前先固定页面状态

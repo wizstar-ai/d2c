@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Remove data-figma-node markers from source files (and optionally `.design-restore/`) before delivery.
+"""Remove data-figma-node markers from source files (and optionally `.design-to-code/`) before delivery.
 
 Dry run by default: lists what would change. Pass --apply to edit files, and
---clean-artifacts to also remove the local `.design-restore/` cache/report directory.
+--clean-artifacts to also remove the local `.design-to-code/` cache/report directory.
 
 Usage:
   python scripts/clean_markers.py [project-root]                          # preview
   python scripts/clean_markers.py [project-root] --apply                  # remove data-figma-node only
-  python scripts/clean_markers.py [project-root] --apply --clean-artifacts # remove markers + .design-restore/
+  python scripts/clean_markers.py [project-root] --apply --clean-artifacts # remove markers + .design-to-code/
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib.common import WORK_DIR_NAME, project_root, run_main, safe_path  # noqa: E402
 
 EXTENSIONS = {".tsx", ".jsx", ".js", ".ts", ".vue", ".html", ".svelte", ".astro"}
-SKIP = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".design-restore"}
+SKIP = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".design-to-code"}
 # data-figma-node="1:2" | data-figma-node-id="1:2" | :data-figma-node="'1:2'" (+ JSX brace forms)
 MARKER = re.compile(
     r"""\s+:?data-figma-node(?:-id)?\s*=\s*(?:"[^"]*"|'[^']*'|\{\s*(?:"[^"]*"|'[^']*'|`[^`]*`)\s*\})""")
@@ -35,7 +35,7 @@ def parse_args(argv=None):
     parser.add_argument("root", nargs="?", help="project root (default: current directory)")
     parser.add_argument("--apply", action="store_true", help="edit the files (and delete artifacts if --clean-artifacts)")
     parser.add_argument("--clean-artifacts", action="store_true",
-                        help="also remove the local .design-restore/ cache and measurement report directory")
+                        help="also remove the local .design-to-code/ cache and measurement report directory")
     return parser.parse_args(argv)
 
 

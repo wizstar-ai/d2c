@@ -4,7 +4,7 @@
 
 ## 1. 产物与用途
 
-`figma_fetch.py` 输出到 `.design-restore/<fileKey>_<nodeId>/`：
+`figma_fetch.py` 输出到 `.design-to-code/<fileKey>_<nodeId>/`：
 
 | 文件 | 用途 | 不要用它做什么 |
 |---|---|---|

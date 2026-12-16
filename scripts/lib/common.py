@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-WORK_DIR_NAME = ".design-restore"
+WORK_DIR_NAME = ".design-to-code"
 TOKEN_ENV = "FIGMA_ACCESS_TOKEN"
 
 # Never written by this skill, whatever the caller asks for.

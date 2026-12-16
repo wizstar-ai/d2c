@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read a Figma node and compile it into design facts an agent can implement from.
 
-Outputs (in .design-restore/<fileKey>_<nodeId>/):
+Outputs (in .design-to-code/<fileKey>_<nodeId>/):
   design.json    compiled design IR (layout, typography, paints, borders, effects, components)
   outline.txt    one line per node with text, box and ready-to-use CSS values
   skeleton.html  deterministic HTML + CSS blueprint (exact widths, 2D grids, overlays, all data-figma-node markers)

@@ -287,7 +287,7 @@ def render_skeleton(
         '<html lang="en">',
         "<head>",
         '  <meta charset="utf-8" />',
-        "  <title>Design Restore Reference Skeleton</title>",
+        "  <title>Design to Code Reference Skeleton</title>",
         "  <style>",
         *styles,
         "  </style>",

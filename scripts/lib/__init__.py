@@ -1,1 +1,1 @@
-"""Shared helpers for the design-restore scripts."""
+"""Shared helpers for the design-to-code scripts."""

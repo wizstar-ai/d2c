@@ -79,7 +79,7 @@ class FidelityUpgradesTests(unittest.TestCase):
     def test_standalone_bitmap_image_transform_precrop(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            ddir = root / ".design-restore" / "crop_1-1"
+            ddir = root / ".design-to-code" / "crop_1-1"
             ddir.mkdir(parents=True)
             ir = design_ir.build_ir({
                 "nodes": {

@@ -1,5 +1,5 @@
 {
-  "name": "design-restore-skill",
+  "name": "design-to-code-skill",
   "version": "0.1.0",
   "private": true,
   "description": "Browser runtime for measure.py (Playwright). Run `npm install && npx playwright install chromium` here.",

@@ -1,13 +1,13 @@
 ---
-name: design-restore
+name: design-to-code
 description: Implement Figma designs in an existing React or Vue 3 project — covering PRD-to-Figma mapping, wave-parallel task splitting, component & asset selection, responsive fluid layout compilation, code implementation, and real-browser verification. Use when the user provides a Figma link (with or without a PRD/feature request) to plan, build, or audit UI. 根据 Figma 设计稿（及可选 PRD 需求文档）在现有 React / Vue 3 项目中完成节点映射拆分、组件选型、代码实现与真实浏览器量化验收。
 ---
 
-# Design Restore
+# Design to Code
 
 把 Figma 设计稿落地成目标项目里**可运行、可点击、带本地交互状态与对外 `View Contract` Props 的真实前端 `PageView` 组件**（**严禁交付只供截图的纯静态 `<div>/<span>` 画皮**），并用真实浏览器测量结果给出客观结论。**结论只能来自 `measure.py`**，你不能自己宣布“还原完成”。
 
-所有命令都在**目标项目根目录**下执行；`<skill>` 指本 Skill 所在目录。产物统一写在项目的 `.design-restore/`（已自动写入本地 `.git/info/exclude`，不污染 `.gitignore` 与 `git status`）。
+所有命令都在**目标项目根目录**下执行；`<skill>` 指本 Skill 所在目录。产物统一写在项目的 `.design-to-code/`（已自动写入本地 `.git/info/exclude`，不污染 `.gitignore` 与 `git status`）。
 
 ## 准备（开箱即用 & 自动自举）
 
@@ -78,7 +78,7 @@ python <skill>/scripts/figma_fetch.py "<带 node-id 的 Figma 链接>"
 python <skill>/scripts/detect_project.py            # monorepo 子包加: --package apps/web
 ```
 
-`figma_fetch.py` 输出到 `.design-restore/<fileKey>_<nodeId>/`：
+`figma_fetch.py` 输出到 `.design-to-code/<fileKey>_<nodeId>/`：
 
 | 文件 | 用途 |
 |---|---|
@@ -103,10 +103,10 @@ python <skill>/scripts/detect_project.py            # monorepo 子包加: --pack
 - 图形：已装图标库里有完全相同的图标则直接复用；否则导出原件（相同字节自动去重，只写一份文件）：
 
 ```bash
-python <skill>/scripts/export_assets.py --design .design-restore/<dir> --out src/assets/<name>
+python <skill>/scripts/export_assets.py --design .design-to-code/<dir> --out src/assets/<name>
 ```
 
-导出完成后会同时写出精简对照表 `.design-restore/<dir>/asset_manifest.txt`（格式：`<本地文件路径> <- #<节点ID> [<类型> 宽x高] "<图层名>"`，相同图片自动折叠）并将本地路径回填进 `skeleton.html`。**写代码前必须完整读取 `asset_manifest.txt` 与目标节点的 `skeleton.html`**。规则见 [icon-and-assets.md](references/icon-and-assets.md)。
+导出完成后会同时写出精简对照表 `.design-to-code/<dir>/asset_manifest.txt`（格式：`<本地文件路径> <- #<节点ID> [<类型> 宽x高] "<图层名>"`，相同图片自动折叠）并将本地路径回填进 `skeleton.html`。**写代码前必须完整读取 `asset_manifest.txt` 与目标节点的 `skeleton.html`**。规则见 [icon-and-assets.md](references/icon-and-assets.md)。
 
 ### 4. 编码实现
 
@@ -133,27 +133,27 @@ python <skill>/scripts/export_assets.py --design .design-restore/<dir> --out src
 
 ```bash
 # 默认静态视图
-python <skill>/scripts/measure.py --design .design-restore/<dir> --url http://localhost:5173/<page>
+python <skill>/scripts/measure.py --design .design-to-code/<dir> --url http://localhost:5173/<page>
 
 # 只测量已拉取整页画板中的某个局部业务区块或弹窗本体（自动从整页 reference.png 裁切该子树并定位对应 DOM）
-python <skill>/scripts/measure.py --design .design-restore/<full_page_dir> --node-id 2591:1577 --url http://localhost:5173/<page>
+python <skill>/scripts/measure.py --design .design-to-code/<full_page_dir> --node-id 2591:1577 --url http://localhost:5173/<page>
 
 # 页面级还原（非弹窗）：同时做多屏宽响应式布局验收（默认桌面加测 1280x800 与 1920x1080，检查不溢出、不截断、大屏不死锁画板宽）
-python <skill>/scripts/measure.py --design .design-restore/<dir> --url http://localhost:5173/<page> --responsive
+python <skill>/scripts/measure.py --design .design-to-code/<dir> --url http://localhost:5173/<page> --responsive
 
 # 交互状态画板（弹窗、抽屉、Tab 切换、下拉菜单、Hover、表单校验态）：按传入顺序先触发交互再截图
-python <skill>/scripts/measure.py --design .design-restore/<modal_dir> --url http://localhost:5173/<page> \
+python <skill>/scripts/measure.py --design .design-to-code/<modal_dir> --url http://localhost:5173/<page> \
   --fill 'input[name="q"]=优惠券' --click "#open-modal-btn"
 
 # 多交互态或同一波次多画板批量测量（共享 1 次 Chromium 启动一次性采完所有节点与响应式视口）
-python <skill>/scripts/measure.py --batch '[{"design":".design-restore/<d1>","url":"http://localhost:5173/a","responsive":true},{"design":".design-restore/<d2>","url":"http://localhost:5173/a","click":"#open-modal"}]'
+python <skill>/scripts/measure.py --batch '[{"design":".design-to-code/<d1>","url":"http://localhost:5173/a","responsive":true},{"design":".design-to-code/<d2>","url":"http://localhost:5173/a","click":"#open-modal"}]'
 ```
 
 - **多交互态必须逐个测量**：凡是 Figma 里有独立画板或组件变体的交互态（Modal/Drawer 弹窗、非默认 Tab、Hover 态、空状态、错误提示态），**每个状态都必须在 TodoList 中列为独立测量项**，用 `--click`、`--hover`、`--fill <selector>=<text>`（均可重复传入，按命令行顺序依次执行）触发到该状态后逐个跑 `measure.py`，禁止只测首屏默认态就宣布整体完成。
 - 若弹窗挂载到 `<body>` 顶层（Teleport / Portal），只要弹窗根容器带 `data-figma-node="<弹窗画板ID>"`（或传 `--selector`），`measure.py` 即可直接在顶层定位并单独截取弹窗比对。
 - 没有独立 Figma 画板的组件内交互（如 Tab 切换选中态、输入框打字、点关闭弹窗消失）虽不做额外截图像素比对，但**必须真实可用**（`measure.py` 会自动扫描并告警死 `<div>/<span>` 静态控件 `INTERACTION WARNING`），在报告的“交互与契约”中列出即可。
 - 设计是桌面页局部组件时用 `--viewport 1440x900` 指定视口；**整页级还原（非 Modal/Popover 弹层）测量时应加上 `--responsive`（可选 `--responsive-strategy fill|capped|scroll`）验证窄屏不横向撑破、宽屏不写死画板宽**；异步渲染用 `--wait-for <selector>` / `--wait-ms 500`。
-- **需要登录态的页面**：若路由受登录保护，请用户在终端运行一次 `npx playwright open http://localhost:5173 --save-storage=.design-restore/auth.json` 手动登录保存会话（`measure.py` 会自动加载 `.design-restore/auth.json` 中的 `Cookie` 与 `localStorage`，也可显式传 `--storage-state <path>`），或对测试环境网关传 `--header "Name: Value"`（仅发往同源请求，可重复；**严禁让用户把密码或 Token 粘贴到对话中**）。
+- **需要登录态的页面**：若路由受登录保护，请用户在终端运行一次 `npx playwright open http://localhost:5173 --save-storage=.design-to-code/auth.json` 手动登录保存会话（`measure.py` 会自动加载 `.design-to-code/auth.json` 中的 `Cookie` 与 `localStorage`，也可显式传 `--storage-state <path>`），或对测试环境网关传 `--header "Name: Value"`（仅发往同源请求，可重复；**严禁让用户把密码或 Token 粘贴到对话中**）。
 - **真实接口动态图片遮罩**：若页面接入了**真实后端接口返回的动态媒体**（如实时商品主图、直播/视频帧、动态二维码），与 Figma 静态占位图画面必然不同时，可传 `--mask-nodes <图片节点ID1>,<节点ID2>` 将其像素框从像素比对与 `diff.png` 中排除（容器 DOM 宽高/圆角仍会校验，结论如实记为 `RESTORED_WITH_GAPS`）；**严禁**对设计稿自带静态素材或因漏导出资源/布局写错的区域使用 `--mask-nodes`。
 - 输出包含：结论与两个指标、`HOST_WIDTH_MISMATCH` / `PANEL_OVERFLOW` / `ASSET_UNUSED` / `INTERACTION WARNING` 巡检告警、差异最大区块排名、逐节点属性差异清单（≥16px 容器宽高错位自动置顶）、3×3 空间差异网格（`spatial diff (3x3)`）、自动修复处方（`prescriptions`）、动态看图焦点清单（`visual focus`）以及三联对照图 `compare.png`（左 `Reference` | 中 `Actual` | 右 `Diff`）。**支持看图的多模态模型只需打开 `compare.png` 这一张图**并对照 `visual focus` 逐项核查（无需分开读 3 张图）；纯文本模型按 `STRUCTURAL WARNING`、`spatial diff (3x3)` 与 `prescriptions` 优先修宿主对齐、面板溢出、图片资源、容器宽高和网格，再调字号细节。
 
@@ -161,7 +161,7 @@ python <skill>/scripts/measure.py --batch '[{"design":".design-restore/<d1>","ur
 
 - **定向修复（最多 3 轮）**：按 [repair-round.md](references/repair-round.md)，先修上方传导位移（高度、行高、间距），再修尺寸，再修颜色/字重/圆角，最后核对图形。每轮集中改完测一次看 `delta`；3 轮后仍未达到 `RESTORED` 则停止修改，如实报告。
 - **多任务对账、报告与收尾清理**：若是多子任务场景，交付前先执行 `python <skill>/scripts/tasks.py summary`——若发现仍有未跳过的子任务处于 `PENDING` 或 `UNMEASURED`，或备注提示测量后源码有改动（`stale`，例如后续子任务微调了该目录代码），先补完它的还原或重跑一次 `measure.py` 刷新报告；全部实测完毕后将 `tasks.py summary` 输出的机器汇总表附在交付报告开头。
-  - **收尾清理策略**：测量刚结束时默认保留 `data-figma-node`（方便用户继续微调重测）与 `.design-restore/`（已自动写入本地 `.git/info/exclude`，不会进入 Git 提交），并在报告末尾固定输出「收尾提示」；用户回复“清理标记”时执行 `python <skill>/scripts/clean_markers.py --apply`，回复“全部清理”时执行 `python <skill>/scripts/clean_markers.py --apply --clean-artifacts`（若用户在首条需求里已明确要求“验收完直接清理标记”，则在最后一轮 `measure.py` 完成后自动执行 `clean_markers.py --apply`）。
+  - **收尾清理策略**：测量刚结束时默认保留 `data-figma-node`（方便用户继续微调重测）与 `.design-to-code/`（已自动写入本地 `.git/info/exclude`，不会进入 Git 提交），并在报告末尾固定输出「收尾提示」；用户回复“清理标记”时执行 `python <skill>/scripts/clean_markers.py --apply`，回复“全部清理”时执行 `python <skill>/scripts/clean_markers.py --apply --clean-artifacts`（若用户在首条需求里已明确要求“验收完直接清理标记”，则在最后一轮 `measure.py` 完成后自动执行 `clean_markers.py --apply`）。
 
 ## 结论的含义
 
@@ -184,7 +184,7 @@ python <skill>/scripts/measure.py --batch '[{"design":".design-restore/<d1>","ur
 剩余差异：<属性差异或问题，没有则写"无">
 未测量：<unmeasured，没有则写"无">
 对比图：<compare.png / diff.png 路径>
-收尾提示：当前保留了 `data-figma-node`（方便继续微调重测）与 `.design-restore/`（已自动加入本地 `.git/info/exclude`，不会进入 Git）。确认定稿准备提交代码时，直接回复“清理标记”或“全部清理”即可自动清除。
+收尾提示：当前保留了 `data-figma-node`（方便继续微调重测）与 `.design-to-code/`（已自动加入本地 `.git/info/exclude`，不会进入 Git）。确认定稿准备提交代码时，直接回复“清理标记”或“全部清理”即可自动清除。
 ```
 
 ## 只读请求
@@ -203,4 +203,4 @@ python <skill>/scripts/measure.py --batch '[{"design":".design-restore/<d1>","ur
 | `PAGE_UNREACHABLE` | 先启动开发服务器并确认 URL |
 | `ACTION_TARGET_NOT_FOUND` / `ACTION_TARGET_AMBIGUOUS` | `--click` / `--hover` / `--fill` 的触发元素未渲染或匹配了多个元素，修正选择器顺序与唯一性 |
 | `SELECTOR_NOT_FOUND` / `SELECTOR_AMBIGUOUS` | 给根元素加唯一的 `data-figma-node`，或用 `--selector` |
-| `STORAGE_STATE_NOT_FOUND` / `STORAGE_STATE_INVALID` | `--storage-state` 会话文件不存在或格式不对；用 `npx playwright open <url> --save-storage=.design-restore/auth.json` 重新保存 |
+| `STORAGE_STATE_NOT_FOUND` / `STORAGE_STATE_INVALID` | `--storage-state` 会话文件不存在或格式不对；用 `npx playwright open <url> --save-storage=.design-to-code/auth.json` 重新保存 |
