@@ -59,23 +59,30 @@ issues:
 
 ## 快速安装
 
-### 1. 放入 AI 助手的 Skills 目录
+### 1. 获取并放入 AI 助手的 Skills 目录
 
-从发布的 `d2c.zip` 解压，或将本目录复制为 `d2c`：
+从 GitHub 克隆本仓库（克隆下来的目录名即为 `d2c`）：
+
+```bash
+git clone https://github.com/anxy352/d2c.git
+```
+
+> 也可以点 GitHub 页面上的 **Code → Download ZIP** 下载压缩包，解压后把目录改名为 `d2c`。
+
+然后按需复制到对应 AI 助手的 Skills 目录：
 
 ```bash
 # Claude Code（个人全局生效）
 mkdir -p ~/.claude/skills
-unzip -o d2c.zip -d ~/.claude/skills
-# 若从源码目录安装：cp -r <本目录> ~/.claude/skills/d2c
+cp -r d2c ~/.claude/skills/d2c
 
 # Codex CLI（个人全局生效）
 mkdir -p ~/.codex/skills
-unzip -o d2c.zip -d ~/.codex/skills
+cp -r d2c ~/.codex/skills/d2c
 
 # 仅在单个前端项目内生效（以 Claude Code 为例）
 mkdir -p <你的项目>/.claude/skills
-unzip -o d2c.zip -d <你的项目>/.claude/skills
+cp -r d2c <你的项目>/.claude/skills/d2c
 ```
 
 ### 2. 安装运行依赖（开箱即用 / 一键脚本）
