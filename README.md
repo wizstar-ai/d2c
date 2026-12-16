@@ -5,6 +5,8 @@
 ![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933)
 ![React | Vue 3](https://img.shields.io/badge/React%20%7C%20Vue%203-supported-61dafb)
 
+[English](README.en.md) | **中文**
+
 > 给 AI 编程助手用的 Figma 设计还原 Skill：在**你现有的** React / Vue 3 项目里，把设计稿写成可交互的真实组件，再用**真实浏览器测量**判断“到底还原了没有”。
 
 **一句话说明**：你把 Figma 链接（可附带 PRD）发给 Claude Code / Codex 等 AI 助手，它会按这个 Skill 的流程：找到要做的画板 → 读取精确的设计数据 → 复用项目里已有的组件和 Token 写代码 → 打开浏览器截图并逐项比对 → 根据差异修复。最终是否“已还原”由脚本按固定阈值计算，**AI 不能自己宣布完成**。
