@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Coupon card - faithful implementation</title>
+<style>
+  body { margin: 0; padding: 40px; background: #f5f6f7; font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
+  .coupon { box-sizing: border-box; width: 360px; padding: 24px; display: flex; flex-direction: column; gap: 12px;
+            background: #ffffff; border-radius: 12px; overflow: hidden; }
+  .coupon__title { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; color: rgb(31, 35, 41); }
+  .coupon__desc { margin: 0; font-size: 14px; line-height: 22px; color: rgb(100, 106, 115); }
+  .coupon__actions { display: flex; align-items: center; gap: 8px; }
+  .coupon__button { box-sizing: border-box; width: 88px; height: 32px; padding: 5px 16px; border: 0; border-radius: 6px;
+                    background: rgb(51, 112, 255); color: #ffffff; font: inherit; font-size: 14px; font-weight: 500; line-height: 22px; }
+  .coupon__icon { display: block; width: 16px; height: 16px; }
+</style>
+</head>
+<body>
+  <section class="coupon" data-figma-node="1:1">
+    <h3 class="coupon__title" data-figma-node="1:2">限时优惠券</h3>
+    <p class="coupon__desc" data-figma-node="1:3">满 100 减 20，今日有效</p>
+    <div class="coupon__actions" data-figma-node="1:4">
+      <button class="coupon__button" data-figma-node="1:5">领取</button>
+      <svg class="coupon__icon" data-figma-node="1:7" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2 7h9.2L7.6 3.4 8.7 2.3 14.4 8l-5.7 5.7-1.1-1.1L11.2 9H2z" fill="rgb(51,112,255)"/>
+      </svg>
+    </div>
+  </section>
+</body>
+</html>
