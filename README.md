@@ -1,47 +1,81 @@
-# D2C
+# D2C · Design to Code
 
-面向 AI 编程助手的 Figma 设计还原与**量化浏览器验收** Skill：从 **PRD 需求映射与大文件波次并行拆解**，到在**现有** React / Vue 3 项目中按 L1～L4 阶梯复用组件与 Token 落地自适应代码，再到真实浏览器测量客观证据。
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
+![Node.js 18+](https://img.shields.io/badge/Node.js-18%2B-339933)
+![React | Vue 3](https://img.shields.io/badge/React%20%7C%20Vue%203-supported-61dafb)
+
+> 给 AI 编程助手用的 Figma 设计还原 Skill：在**你现有的** React / Vue 3 项目里，把设计稿写成可交互的真实组件，再用**真实浏览器测量**判断“到底还原了没有”。
+
+**一句话说明**：你把 Figma 链接（可附带 PRD）发给 Claude Code / Codex 等 AI 助手，它会按这个 Skill 的流程：找到要做的画板 → 读取精确的设计数据 → 复用项目里已有的组件和 Token 写代码 → 打开浏览器截图并逐项比对 → 根据差异修复。最终是否“已还原”由脚本按固定阈值计算，**AI 不能自己宣布完成**。
+
+---
+
+## 目录
+
+- [为什么需要它](#为什么需要它)
+- [工作原理](#工作原理)
+- [核心特性](#核心特性)
+- [支持范围](#支持范围)
+- [快速开始](#快速开始)
+- [使用示例](#使用示例)
+- [6 步工作流](#6-步工作流)
+- [验收结论与判定标准](#验收结论与判定标准)
+- [命令行工具参考](#命令行工具参考)
+- [常见问题排障](#常见问题排障)
+- [数据安全与边界](#数据安全与边界)
+- [开发与自测](#开发与自测)
 
 ---
 
 ## 为什么需要它
 
-常见的“截图生成代码”或基础设计读取工具在实际研发中常遇到四个问题：**面对整文件 Figma + PRD 不知该做哪张画板、脱离项目既有组件与 Token、AI 凭感觉宣布“已完美还原”、或者门禁过死换个工程就卡住**。
+用 AI 做“设计稿转代码”时，通常会遇到这四个问题：
 
-D2C 采用 **“轻流程、重能力”** 的工具箱架构——脚本提供确定性的画板目录、编译级设计事实与真实浏览器测量数据，需求理解与编码交给 AI 助手，最终验收结论由固定阈值自动算出：
+| 常见问题 | D2C 的做法 |
+|---|---|
+| 给了整个 Figma 文件和一份 PRD，AI 不知道该做哪张画板 | 先生成整文件的画板目录，输出《需求 ↔ 节点映射表》，标出重名旧稿和缺失设计，确认后再动手 |
+| 生成的代码不用项目已有的组件库、CSS 变量，全是新写的 `<div>` | 只读扫描项目，按 L1→L4 四级顺序优先复用已有组件和 Token |
+| AI 看一眼截图就说“已完美还原” | 结论由 `measure.py` 按固定阈值计算，并列出具体哪个节点、哪个属性差多少 |
+| 工具检查太严，换一个工程结构就卡住 | 除了路径与凭据安全，其他检查都**只报告、不阻断**，任何工程都能跑完整个流程 |
 
-```text
-conclusion: NOT_RESTORED    fidelity 0.888 (>= 0.9)    changed pixels 0.102 (<= 0.1)
-  - fidelity 0.888 < 0.9
-  - changed pixels 0.102 > 0.1
-measured file:///.../examples/coupon-card/buggy.html at 360x800 dpr 2.0; root size delta +0 x +8 px
-blocks with the largest difference:
-  Actions (1:4): 28% changed, fidelity 0.889
-  Description (1:3): 16% changed, fidelity 0.867
-  Title (1:2): 14% changed, fidelity 0.812
-property differences: 5 (matched 4/4 design items)
-  Title (1:2) fontSize: 20px -> 18px
-  Button/Primary (1:5) background: rgba(51,112,255,1.00) -> rgb(22, 119, 255)
-  Button/Primary (1:5) borderRadius: 6px -> 4px
-  Label (1:6) y: 114 -> 122 (+8px)
-  Description (1:3) y: 75 -> 79 (+4px)
-graphics: 0/1 match
-issues:
-  root size differs from design by +0 x +8 px
-  graphic icon/arrow-right (1:7) differs: 100% of its drawn pixels changed (missing, redrawn, or misplaced)
+---
+
+## 工作原理
+
+D2C 采用 **“脚本提供事实，AI 负责编码，结论由机器计算”** 的分工：
+
+```mermaid
+flowchart LR
+    A["Figma 链接<br/>(可附 PRD)"] --> B["figma_index / tasks<br/>画板目录与任务拆分"]
+    B --> C["figma_fetch<br/>设计事实 + 参考图"]
+    P["你的项目"] --> D["detect_project<br/>组件库 / Token / 布局规则"]
+    C --> E["AI 助手编码<br/>复用组件 + 加 data-figma-node"]
+    D --> E
+    E --> F["measure.py<br/>真实浏览器截图与比对"]
+    F -->|"NOT_RESTORED<br/>(最多修 3 轮)"| E
+    F -->|"RESTORED"| G["交付报告"]
 ```
 
-*（以上为内置离线示例 `examples/coupon-card/buggy.html` 的真实输出。）*
+- **脚本负责**：确定性的事情，比如画板目录、设计数据编译、资源导出、浏览器测量和结论计算。
+- **AI 助手负责**：理解需求、选择组件、编写代码、根据测量报告修复。
 
-### 核心特性
+---
 
-- **PRD ↔ 大型 Figma 映射、批量预拉取与波次并行**：支持传入**无 `node-id` 的整文件链接**或大型 Section，几秒生成 Page / Section / Frame 浅层目录与文案预览（`figma_index.py`），自动对照 PRD 识别命中画板、重名历史稿歧义与设计缺失项；多画板场景支持同文件单次合批 API 请求 + 多线程并发预拉取全部 2x 参考图（`tasks.py prefetch`），遇到数千节点的超长画板或大批量超时自动对半拆批、按 `depth 4 → 2 → 1` 分层拉取并无缝缝合完整节点树，并根据 `@scope` 目录边界与 `^T1` 依赖关系自动规划无冲突并行执行波次（`readyWave`）。
-- **编译级设计事实与参考骨架（Design IR + `outline.txt` + `skeleton.html`）**：过滤隐藏与零像素图层，自动对无 Auto Layout 的自由画布做视觉顺序重排、1D/2D CSS Grid 矩阵推断与浮层相对坐标提取；生成含 100% `data-figma-node` 标记与精确分栏宽度的 **`skeleton.html` 参考蓝图**（让无视觉或中小参数模型也能稳健还原复杂布局），同时支持**富文本分段混排**（`segments`）、**图片 Crop 裁切矩阵**（`crop`）与大半径环境光晕 CSS `blur` 分流。
-- **元素级属性与空间差异导航**：不只给一个笼统的像素相似度。通过在关键节点标注 `data-figma-node`（无标记时按文本与几何重叠自动兜底），逐项比对 Figma 设计值与浏览器 `getComputedStyle` 实测值（容器大尺寸错位自动置顶于字号微调之前），同时输出 **3×3 空间差异网格**（`spatial diff (3x3)`）、结构失真预警（`STRUCTURAL WARNING`）与修复处方（`prescriptions`），纯文本模型不看图也能精准定位问题。
-- **结论由机器计算，拒绝伪造通过**：`RESTORED` / `RESTORED_WITH_GAPS` / `NOT_RESTORED` 由脚本按固定阈值算出，AI 助手无法通过参数放宽或自行宣布完成；同时生成红色高亮的 `diff.png` 差异热图与跨轮次 `delta`（已解决 / 仍存在 / 新增问题）。
-- **四级组件复用阶梯与宿主自适应校验**：自动将 Monorepo workspace 共享 UI 包组件置顶、提取 Props 类型枚举并标注封装库与底层库层级（`workspace-wrapper` / `base-library`），按 **L1 变体直配 → L2 局部换肤/轻量变体 → L3 行为壳与底层 UI 库无皮底座兜底 → L4 非控件容器/原生实现** 逐级复用（定制渐变/胶囊按钮优先回退已装底层库轻量 `Button` 底座零 `!important` 覆盖，不直接退回裸 `<button>`）；容器宽度优先对齐宿主页兄弟模块与项目响应式规则，`measure.py` 自动拦截 `HOST_WIDTH_MISMATCH`（宿主宽度错位）与 `PANEL_OVERFLOW`（面板内控件溢出）。
+## 核心特性
 
-- **贴合存量项目，零硬门禁卡死**：只读扫描项目已安装的框架、UI 组件库、图标库、样式方案、CSS 变量与启动命令，优先复用现有依赖；除路径与凭据安全底线外，所有检查**只报告、不阻断**，任意工程结构均可跑完闭环。
+- **PRD 与大型 Figma 文件对照**：支持不带 `node-id` 的整文件链接。几秒内生成 Page / Section / Frame 目录和文案预览，自动对照 PRD 找出对应画板、重名旧稿和缺失设计。
+- **多画板批量拉取与并行规划**：同一文件的多个画板合并成一次 API 请求，多线程下载 2x 参考图。节点数特别多的画板会自动拆批、分层拉取再拼接。根据各任务的落地目录（`@scope`）和依赖关系（`^T1`）自动规划可以并行执行的“波次”。
+- **精确的设计数据（`outline.txt` + `skeleton.html`）**：过滤隐藏图层；对没有 Auto Layout 的自由画布，按视觉顺序重排并推断 Flex / Grid 布局；生成一份带完整 `data-figma-node` 标记和精确尺寸的 HTML 参考骨架。即使是不能看图的模型，也能依据它还原复杂布局。同时支持富文本分段样式、图片裁切和光晕模糊效果。
+- **逐属性比对，不只给一个相似度分数**：读取浏览器的 `getComputedStyle` 实测值，和 Figma 设计值逐项比对（字号、颜色、圆角、位置、尺寸等），并输出 3×3 区域差异网格、结构问题预警和修复建议。纯文本模型也能定位问题。
+- **结论不能伪造**：`RESTORED` / `RESTORED_WITH_GAPS` / `NOT_RESTORED` 的阈值写死在脚本里，无法通过参数放宽。每次测量都会生成三联对照图 `compare.png`（设计稿 | 实现 | 差异），以及和上一轮相比的变化（已解决 / 仍存在 / 新出现的问题）。
+- **优先复用项目已有组件（L1→L4）**：自动识别 Monorepo 共享 UI 包、二次封装库和底层组件库，按以下顺序选择实现方式：
+  - **L1**：组件变体直接对应设计（如 `<Button type="primary">`）
+  - **L2**：组件 + 局部样式覆盖
+  - **L3**：借用组件的行为（如弹窗开关、焦点管理），外观自定义
+  - **L4**：非控件类容器才用原生元素实现
+- **贴合宿主页面**：容器宽度优先对齐页面中的同级模块和项目已有的响应式规则。测量时会检查宽度和宿主不一致（`HOST_WIDTH_MISMATCH`）以及控件超出面板（`PANEL_OVERFLOW`）。
+- **交付可交互的组件**：输入框可以输入，按钮可以点击，Tab 可以切换，并通过 Props 暴露回调。测量时会扫描并提示“看起来是按钮但其实是死 `<div>`”的控件。
 
 ---
 
@@ -49,333 +83,430 @@ issues:
 
 | 维度 | 支持情况 |
 |---|---|
-| **前端框架** | React、Vue 3（支持单包工程及 Monorepo 子包 `--package`） |
-| **UI 组件库识别** | Ant Design、Material UI、MUI Joy、Chakra UI、Arco Design、TDesign、Mantine、Radix Themes、Headless UI、shadcn/ui、Element Plus、Ant Design Vue、Naive UI、Vuetify、Vant、PrimeVue、Quasar（无 UI 库的原生项目同样支持） |
-| **图标与样式识别** | Ant Design Icons、Material Icons、Element Plus Icons、Lucide、React Icons、Heroicons、Iconify、Tabler、Phosphor；Tailwind CSS、UnoCSS、CSS Modules、Sass、Less、styled-components、Emotion、vanilla-extract |
-| **适用 AI 助手** | Claude Code、Codex CLI 及所有支持 `SKILL.md` 规范且可执行终端命令的 AI 编程助手 |
-| **运行环境** | Python 3.9+（仅依赖 `Pillow`）、Node.js 18+、Playwright Chromium（或本机已安装的 Google Chrome） |
+| **前端框架** | React、Vue 3（单包工程，或用 `--package` 指定 Monorepo 子包） |
+| **UI 组件库识别** | Ant Design、Material UI、MUI Joy、Chakra UI、Arco Design、TDesign、Mantine、Radix Themes、Headless UI、shadcn/ui、Element Plus、Ant Design Vue、Naive UI、Vuetify、Vant、PrimeVue、Quasar；也支持不用 UI 库的项目 |
+| **图标库识别** | Ant Design Icons、Material Icons、Element Plus Icons、Lucide、React Icons、Heroicons、Iconify、Tabler、Phosphor |
+| **样式方案识别** | Tailwind CSS、UnoCSS、CSS Modules、Sass、Less、styled-components、Emotion、vanilla-extract |
+| **AI 助手** | Claude Code、Codex CLI，以及其他支持 `SKILL.md` 规范、能执行终端命令的 AI 编程助手 |
+| **运行环境** | Python 3.9+（只依赖 `Pillow`）、Node.js 18+、Playwright Chromium 或本机已安装的 Google Chrome |
 
 ---
 
-## 快速安装
+## 快速开始
 
-### 1. 获取并放入 AI 助手的 Skills 目录
-
-从 GitHub 克隆本仓库（克隆下来的目录名即为 `d2c`）：
+### 第 1 步：安装 Skill
 
 ```bash
 git clone https://github.com/anxy352/d2c.git
 ```
 
-> 也可以点 GitHub 页面上的 **Code → Download ZIP** 下载压缩包，解压后把目录改名为 `d2c`。
+> 也可以在 GitHub 页面点 **Code → Download ZIP** 下载，解压后把目录名改成 `d2c`。
 
-然后按需复制到对应 AI 助手的 Skills 目录：
+把目录复制到 AI 助手的 Skills 目录：
 
 ```bash
-# Claude Code（个人全局生效）
-mkdir -p ~/.claude/skills
-cp -r d2c ~/.claude/skills/d2c
+# Claude Code（对所有项目生效）
+mkdir -p ~/.claude/skills && cp -r d2c ~/.claude/skills/d2c
 
-# Codex CLI（个人全局生效）
-mkdir -p ~/.codex/skills
-cp -r d2c ~/.codex/skills/d2c
+# Codex CLI（对所有项目生效）
+mkdir -p ~/.codex/skills && cp -r d2c ~/.codex/skills/d2c
 
-# 仅在单个前端项目内生效（以 Claude Code 为例）
-mkdir -p <你的项目>/.claude/skills
-cp -r d2c <你的项目>/.claude/skills/d2c
+# 只对某个项目生效（以 Claude Code 为例）
+mkdir -p <你的项目>/.claude/skills && cp -r d2c <你的项目>/.claude/skills/d2c
 ```
 
-### 2. 安装运行依赖（开箱即用 / 一键脚本）
+### 第 2 步：安装运行依赖（可以跳过）
 
-- **零手动操作（推荐）**：解压后可直接开始向 AI 助手发 Figma 链接；首次运行或遇到 `PILLOW_MISSING` / `PLAYWRIGHT_MISSING` / `BROWSER_LAUNCH_FAILED` 时，AI 会自动在 Skill 目录内执行 `python3 scripts/doctor.py --install` 并续跑，且 `measure.py` / `export_assets.py` 会自动无缝切入 `<skill>/.venv`，**全程不改动任何业务项目**。
-- **手动提前初始化**（进入安装后的 `d2c` 目录）：
+**不需要手动操作**。第一次使用时，如果缺少依赖，AI 助手会自动在 Skill 目录里运行 `python3 scripts/doctor.py --install` 补齐，然后继续任务。
+
+如果想提前装好：
 
 ```bash
 cd ~/.claude/skills/d2c
-
-# 一键体检并自动安装缺失依赖（缺啥装啥、已装自动跳过；自动创建 .venv 避免 macOS PEP 668 冲突；有本机 Chrome 自动跳过 150MB Chromium 下载）
-npm run setup
+npm run setup        # 检查并安装缺少的依赖，已安装的会跳过
 ```
 
-> **提示**：如只想只读检查不安装，运行 `python3 scripts/doctor.py`。如果本机已安装 Google Chrome，会自动跳过 150MB Chromium 下载，`measure.py` 会在缺少 Playwright Chromium 时自动回退复用本机 Chrome（无需手动加 `--channel chrome`）；如需强制下载 Playwright Chromium，执行 `python3 scripts/doctor.py --install --force-chromium`。
+这个命令会做以下事情，**所有内容都只装在 Skill 目录里，不会改动你的业务项目**：
 
-### 3. 配置 Figma 只读访问令牌
+- 创建 `<skill>/.venv` 并安装 Pillow（避免 macOS PEP 668 报错）。之后 `measure.py` 和 `export_assets.py` 会自动使用这个虚拟环境。
+- 在 Skill 目录运行 `npm install` 安装 Playwright。
+- 如果本机已经装了 Google Chrome，就跳过约 150MB 的 Chromium 下载，测量时直接用本机 Chrome。
+
+> **提示**：只想检查不安装，运行 `python3 scripts/doctor.py`。即使有本机 Chrome 也想下载 Playwright Chromium，运行 `python3 scripts/doctor.py --install --force-chromium`。
+
+### 第 3 步：配置 Figma 只读令牌
 
 1. 打开 Figma → 左上角头像 → **Settings → Security → Personal access tokens** → **Generate new token**。
-2. 权限只需勾选 **File content: Read-only**，复制生成的 `figd_...` 令牌。
-3. 在启动 AI 助手的终端环境中设置环境变量 `FIGMA_ACCESS_TOKEN`（**切勿将令牌粘贴到聊天窗口或写入项目文件**）：
+2. 权限只勾选 **File content: Read-only**，复制生成的 `figd_...` 令牌。
+3. 在**启动 AI 助手的终端**里设置环境变量 `FIGMA_ACCESS_TOKEN`。
 
-**方式 A：macOS 钥匙串托管（推荐，令牌不以明文落盘）**
+> [!WARNING]
+> 不要把令牌粘贴到聊天窗口里，也不要写进项目文件。
+
+**方式 A：macOS 钥匙串（推荐，令牌不会以明文保存在磁盘上）**
 
 ```bash
-# 1. 存入系统钥匙串（执行后按提示粘贴令牌，输入过程不回显）
+# 存入钥匙串（执行后按提示粘贴令牌，输入时不显示）
 security add-generic-password -a "$USER" -s figma-access-token -w
 
-# 2. 让终端自动从钥匙串读取
+# 让每个新终端自动读取
 echo 'export FIGMA_ACCESS_TOKEN="$(security find-generic-password -a "$USER" -s figma-access-token -w 2>/dev/null)"' >> ~/.zshenv
 ```
 
-**方式 B：常规 Shell 环境变量（macOS / Linux）**
+**方式 B：普通环境变量（macOS / Linux）**
 
 ```bash
 export FIGMA_ACCESS_TOKEN="figd_你的只读令牌"
 ```
 
----
+**方式 C：Windows PowerShell**
 
-## 1 分钟免令牌离线验证
+```powershell
+[Environment]::SetEnvironmentVariable("FIGMA_ACCESS_TOKEN", "figd_你的只读令牌", "User")
+```
 
-无需 Figma 令牌，直接用内置的优惠券卡片示例验证本机环境与测量链路是否正常：
+设置完成后，需要**重新打开终端和 AI 助手会话**才会生效。
+
+### 第 4 步：不用令牌，1 分钟验证环境
+
+用内置的优惠券卡片示例，确认本机环境和测量流程能正常工作：
 
 ```bash
-mkdir -p /tmp/dr-demo && cd /tmp/dr-demo
+mkdir -p /tmp/d2c-demo && cd /tmp/d2c-demo
 SKILL=~/.claude/skills/d2c
 
-# 1. 从离线 JSON 编译设计事实与 CSS 大纲
-python "$SKILL/scripts/figma_fetch.py" \
+# 1. 用离线 JSON 生成设计数据
+python3 "$SKILL/scripts/figma_fetch.py" \
   --from-json "$SKILL/examples/coupon-card/figma-nodes.json" \
   --reference "$SKILL/examples/coupon-card/reference.png"
 
 cat .d2c/EXAMPLEcoupon_1-1/outline.txt
 
-# 2. 测量正确实现 → 预期输出 conclusion: RESTORED (fidelity 1.000)
-python "$SKILL/scripts/measure.py" \
+# 2. 测量正确的实现 → 预期：conclusion: RESTORED (fidelity 1.000)
+python3 "$SKILL/scripts/measure.py" \
   --design .d2c/EXAMPLEcoupon_1-1 \
   --url "file://$SKILL/examples/coupon-card/correct.html"
 
-# 3. 测量带缺陷实现 → 预期输出 conclusion: NOT_RESTORED，精准指出 5 处属性差异与缺失图标
-python "$SKILL/scripts/measure.py" \
+# 3. 测量有问题的实现 → 预期：conclusion: NOT_RESTORED，列出 5 处属性差异和 1 个缺失图标
+python3 "$SKILL/scripts/measure.py" \
   --design .d2c/EXAMPLEcoupon_1-1 \
   --url "file://$SKILL/examples/coupon-card/buggy.html"
 ```
 
 ---
 
-## 使用指南（典型场景与提问示例）
+## 使用示例
 
-在**目标前端项目根目录**启动 AI 助手，直接用自然语言发任务即可。
+在**目标前端项目的根目录**启动 AI 助手，然后直接用自然语言描述任务。
 
-### 场景 1：单张画板直接还原（带 `node-id`）
+<details open>
+<summary><b>场景 1：还原单张画板</b>（链接带 <code>node-id</code>）</summary>
 
-在 Figma 中右键要还原的画板选择 **Copy link to selection**（链接含 `node-id=...`）：
+在 Figma 里右键画板，选择 **Copy link to selection**，得到带 `node-id=...` 的链接：
 
-> 按这个 Figma 设计稿在 `src/pages/appointment` 下实现预约详情页，并挂到 `/appointment` 路由上，完成后跑浏览器测量验收：
+> 按这个 Figma 设计稿在 `src/pages/appointment` 下实现预约详情页，挂到 `/appointment` 路由上，完成后跑浏览器测量验收：
 > https://www.figma.com/design/xxxx/App?node-id=96-21556
 
-### 场景 2：PRD 需求文档 + 整文件 Figma 映射与拆分还原
+</details>
 
-当你只有整份 Figma 文件链接（或大 Section）和一份需求文档时：
+<details>
+<summary><b>场景 2：PRD + 整个 Figma 文件</b></summary>
 
-> 按 `docs/iteration-3-prd.md` 的一期需求，在这个 Figma 文件里找到对应的画板，先给我列一份“需求 ↔ Figma 节点映射与拆分表”（有重名稿或缺设计的状态先让我确认），确认后逐个还原并测量验收：
+只有整份 Figma 文件链接和一份需求文档时：
+
+> 按 `docs/iteration-3-prd.md` 的一期需求，在这个 Figma 文件里找到对应的画板，先列一份“需求 ↔ Figma 节点映射与拆分表”（有重名稿或缺设计的先让我确认），确认后逐个还原并测量验收：
 > https://www.figma.com/design/xxxx/App-Design-Master
 
-### 场景 3：超长落地页自动分块还原
+</details>
 
-当单张页面高度达到三五千像素、包含多个业务模块时：
+<details>
+<summary><b>场景 3：超长落地页分块还原</b></summary>
 
-> 这个落地页很长，请先用 `figma_index` 查看它的子区块并拆分成几个子任务，逐块还原和测量达标后，再做一次整页测量：
+页面高度有几千像素、包含多个业务模块时：
+
+> 这个落地页很长，请先用 `figma_index` 查看它的子区块并拆成几个子任务，逐块还原并测量达标后，再做一次整页测量：
 > https://www.figma.com/design/xxxx/Landing?node-id=2-13683
 
-### 场景 4：Monorepo 子包项目还原
+</details>
+
+<details>
+<summary><b>场景 4：Monorepo 子包</b></summary>
 
 > 在 `apps/web` 子包里按这个设计稿实现商品筛选栏，优先复用项目里已装的组件库和 CSS 变量：
 > https://www.figma.com/design/xxxx/Shop?node-id=12-345
 
-### 场景 5：对已有页面做“还原度体检”与精修
+</details>
 
-> 本地服务已经跑在 `http://localhost:5173/checkout` 了，请对照这个 Figma 链接测量当前页面的还原度，把差异列出来并修到达标：
+<details>
+<summary><b>场景 5：检查已有页面的还原度并修复</b></summary>
+
+> 本地服务已经跑在 `http://localhost:5173/checkout` 了，请对照这个 Figma 链接测量当前页面的还原度，列出差异并修到达标：
 > https://www.figma.com/design/xxxx/Shop?node-id=45-678
 
-### 场景 6：只读盘点 PRD 设计覆盖度或提取规范（不改代码）
+</details>
 
-> 只读分析，不要改项目代码：对照这段需求列表检查这个 Figma 文件里哪些状态已经有设计稿、哪些缺失，并导出目标画板的颜色和字号清单：
+<details>
+<summary><b>场景 6：只读分析（不改代码）</b></summary>
+
+> 只读分析，不要改项目代码：对照这段需求列表，检查这个 Figma 文件里哪些状态已经有设计稿、哪些缺失，并导出目标画板的颜色和字号清单：
 > https://www.figma.com/design/xxxx/DesignSystem
+
+</details>
 
 ---
 
-## 6 步工作流与产物说明
+## 6 步工作流
 
-当你发起还原请求后，AI 助手会先调用宿主内置的任务清单工具（如 Claude Code 的 `TodoWrite`、Codex CLI 的 `update_plan` 等）**列出可视化 TodoList 执行计划**（遇到多画板拆分还会动态展开 `T1 / T2 / ...` 子任务），再按 [SKILL.md](SKILL.md) 逐项打钩推进 **6 步闭环**：
+发起任务后，AI 助手会先用自身的任务清单工具（如 Claude Code 的 `TodoWrite`、Codex CLI 的 `update_plan`）列出执行计划。如果是多画板任务，还会展开成 `T1 / T2 / ...` 子任务。然后按 [SKILL.md](SKILL.md) 逐项推进：
 
-| 步骤 | 动作 | 使用的脚本 / 规则 |
+| 步骤 | 做什么 | 用到的脚本 / 规则 |
 |---|---|---|
-| **1. 范围映射与拆分** | **单节点直通**（直接进第 2 步）；若为 **PRD + 大文件 / 超长画板**，先拉浅层画板目录，输出《需求 ↔ 节点映射与拆分表》，确认后用 `tasks.py set` 登记节点（可选 `@目录` 与 `^依赖`）并用 `tasks.py prefetch` 批量并发预拉取全部画板，按无冲突波次推进 | `figma_index.py` + `tasks.py` + [requirement-mapping.md](references/requirement-mapping.md) |
-| **2. 读设计与看项目** | 编译目标节点的 Design IR、逐行 CSS 大纲（含自由画布重排、2D Grid 推断、图片 `crop` 与富文本 `segments`）、`skeleton.html` 参考蓝图、色板与 2x 参考图；只读识别项目框架、本地与 Monorepo workspace 共享组件（含 Props / Slots）、UI/图标库与 CSS 变量 | `figma_fetch.py` + `detect_project.py` |
-| **3. 选型与导出资源** | 对照 Figma 主组件真名与本地组件 `propTypes`，按 **L1 变体直配 → L2 局部换肤 → L3 行为壳 + 触发器 → L4 原生实现** 选型；按字节去重导出 SVG/PNG 图形并生成 `asset_manifest.txt` | `export_assets.py` + [component-selection.md](references/component-selection.md) |
-| **4. 编码实现** | 以 `skeleton.html` 锚定结构与层序，按宿主页兄弟宽度与项目规则做自适应流式转译，交付真实可交互 `PageView` 并加齐 `data-figma-node="<节点ID>"` | [layout-rules.md](references/layout-rules.md) + [css-mapping.md](references/css-mapping.md) + [interaction-and-state.md](references/interaction-and-state.md) |
-| **5. 浏览器测量** | 在 DPR 2 下截图并采集计算样式，输出整体指标、三联对照图 `compare.png`、差异区块排名、逐节点属性差异、宿主对齐与面板防溢出巡检 | `measure.py` |
-| **6. 修复与交付** | 按“上方传导位移 → 尺寸 → 颜色/字重/圆角 → 图标”优先级**最多修复 3 轮**（对比跨轮次 `delta`）；多任务用 `tasks.py summary` 自动核对全部子任务测量报告；按需清除节点标记并输出报告 | `measure.py` + `tasks.py` + `clean_markers.py` + [repair-round.md](references/repair-round.md) |
+| **1. 确定范围** | 单张画板直接进入第 2 步。PRD + 大文件或超长画板时，先生成画板目录，输出《需求 ↔ 节点映射与拆分表》，确认后登记任务并批量预拉取 | `figma_index.py`、`tasks.py`、[requirement-mapping.md](references/requirement-mapping.md) |
+| **2. 读设计、看项目** | 生成设计数据（大纲、参考骨架、色板、2x 参考图）；只读识别项目框架、组件库、本地组件及其 Props、CSS 变量和布局规则 | `figma_fetch.py`、`detect_project.py` |
+| **3. 选组件、导资源** | 先列出每个控件的 L1→L4 选型表；导出 SVG / PNG（相同文件自动去重），生成 `asset_manifest.txt` | `export_assets.py`、[component-selection.md](references/component-selection.md) |
+| **4. 写代码** | 按 `skeleton.html` 确定结构和层级，按项目规则做自适应布局；交付可交互组件，给关键元素加 `data-figma-node="<节点ID>"` | [layout-rules.md](references/layout-rules.md)、[css-mapping.md](references/css-mapping.md)、[interaction-and-state.md](references/interaction-and-state.md) |
+| **5. 浏览器测量** | 在 DPR 2 下截图，读取计算样式，输出结论、差异区块排名、逐属性差异和 `compare.png` | `measure.py` |
+| **6. 修复与交付** | 按“上方位移 → 尺寸 → 颜色/字重/圆角 → 图标”的顺序修复，**最多 3 轮**；多任务用 `tasks.py summary` 汇总；按需清除 `data-figma-node` 标记 | `measure.py`、`tasks.py`、`clean_markers.py`、[repair-round.md](references/repair-round.md) |
 
-### `.d2c/` 目录结构
+### 产物目录 `.d2c/`
 
-所有缓存与测量产物统一保存在目标项目的 `.d2c/` 下（首次运行自动生成 `.d2c/.gitignore` 忽略全部内容，不污染 Git 工作区）：
+所有缓存和测量结果都保存在目标项目的 `.d2c/` 目录下。首次运行时会自动创建 `.d2c/.gitignore`，并把 `.d2c/` 写入本地的 `.git/info/exclude`。这样它**不会出现在 `git status` 里，也不会修改你的 `.gitignore`**。
 
 ```text
 .d2c/
-├── .gitignore
-├── cache/                            # Figma API 响应缓存（重跑免重复请求）
-├── project.json                      # detect_project.py 产出的项目环境与 CSS 变量全集
-├── tasks.json                        # tasks.py 产出的多任务拆分账本（可选，支持断点续跑与自动汇总）
-├── log.jsonl                         # 历次测量的时间线记录（仅供追溯，不阻断任何操作）
-├── <fileKey>_index/                  # figma_index.py 产出的整文件/大区块浅层目录
-│   ├── index.txt                     # 人类与 AI 可读的 Page / Section / Frame 目录与文案预览
-│   ├── index.json                    # 结构化目录树
-│   └── thumbnails/                   # 可选的 1x 候选画板缩略图（--thumbnails）
-└── <fileKey>_<nodeId>/               # figma_fetch.py 产出的单个设计节点事实与测量记录
-    ├── outline.txt                   # 逐节点大纲：视觉重排顺序、相对 box、CSS 声明、图片 crop、富文本 segments
-    ├── skeleton.html                 # 确定性 HTML+CSS 参考蓝图（含精确分栏宽度、2D Grid、浮层坐标与完整 data-figma-node）
-    ├── palette.json                  # 颜色、文字样式、圆角、间距、阴影频次表（用于对齐项目 Token）
-    ├── graphics.json                 # 需导出为 SVG/PNG 的图形根节点与位图填充清单
-    ├── assets.json                   # export_assets.py 产出的导出文件映射与去重 JSON
-    ├── asset_manifest.txt            # 精简的文件 ↔ 节点尺寸接线速查表（折叠重复复用节点，供组件与 Mock 数据直接 import）
-    ├── design.json                   # 完整 Design IR 2.0 结构数据
-    ├── reference.png                 # Figma 导出的 2x 基准参考图
-    └── measure/<timestamp>/          # 每次运行 measure.py 生成的快照
-        ├── compare.png               # 三联并排对照图（左 Reference | 中 Actual | 右 Diff，供多模态模型单次读图自查）
-        ├── actual.png                # 浏览器实测 2x 截图
-        ├── diff.png                  # 差异热图（浅底 + 红色高亮变化像素）
-        └── report.json               # 完整结构化测量报告、visualFocus 与跨轮次 delta
+├── cache/                     # Figma API 响应缓存，重跑时不用重复请求
+├── project.json               # 项目环境：框架、组件库、本地组件、CSS 变量、布局规则
+├── tasks.json                 # 多任务拆分记录（可选，支持断点续跑）
+├── log.jsonl                  # 历次测量记录
+├── <fileKey>_index/           # figma_index.py：整文件 / 大区块目录
+│   ├── index.txt              #   可读的 Page / Section / Frame 目录与文案预览
+│   ├── index.json             #   结构化目录树
+│   └── thumbnails/            #   候选画板缩略图（--thumbnails）
+└── <fileKey>_<nodeId>/        # figma_fetch.py：单个设计节点
+    ├── outline.txt            #   ★ 先读这个：每个节点一行，含位置、CSS、图片裁切、富文本分段
+    ├── skeleton.html          #   ★ 参考骨架：完整结构、精确尺寸和 data-figma-node 标记
+    ├── palette.json           #   颜色、字体、圆角、间距、阴影的使用频次（用来对齐项目 Token）
+    ├── graphics.json          #   需要导出为文件的图标、插画和位图
+    ├── assets.json            #   export_assets.py 的导出结果
+    ├── asset_manifest.txt     #   本地文件 ↔ 设计节点对照表
+    ├── design.json            #   完整设计数据
+    ├── reference.png          #   Figma 导出的 2x 参考图
+    └── measure/<timestamp>/   #   每次测量的结果
+        ├── compare.png        #     三联对照图：设计稿 | 实现 | 差异
+        ├── actual.png         #     浏览器 2x 截图
+        ├── diff.png           #     差异热图（红色为变化的像素）
+        └── report.json        #     完整测量报告，含与上一轮的对比
 ```
+
+---
+
+## 验收结论与判定标准
+
+| 结论 | 条件 | 含义 |
+|---|---|---|
+| ✅ **`RESTORED`** | 测量有效，`fidelity ≥ 0.90` 且 `changedPixelRatio ≤ 0.10`，没有附加检查失败，也没有未测量项 | 已还原 |
+| ⚠️ **`RESTORED_WITH_GAPS`** | 以上检查都通过，但有未测量项 | 整体达标，但有些地方没法验证，需要人工确认（见下方） |
+| ❌ **`NOT_RESTORED`** | 任一视觉指标未达标、附加检查失败，或测量本身无效（如截图全白） | 未还原，报告会列出差异最大的区块和具体属性 |
+
+**附加检查**（任何一项失败都会判为 `NOT_RESTORED`）：
+
+- `HOST_WIDTH_MISMATCH`：容器宽度和宿主页面的同级模块不一致
+- `PANEL_OVERFLOW`：子控件超出了面板边框
+- 使用 `--responsive` 时，其他屏幕宽度下出现横向溢出、文字被截断、元素丢失，或大屏下宽度被写死没有铺满
+
+**常见的未测量项**（会导致 `RESTORED_WITH_GAPS`）：
+
+- 设计稿用的字体在页面或本机没有安装，或字体加载失败
+- 图片、字体、样式表请求失败
+- 部分设计节点在页面里找不到对应元素
+- 用 `--mask-nodes` 遮罩了动态图片区域
+- 页面按宿主容器宽度自适应拉伸，水平方向的像素差异只用来参考
+
+**指标说明**：
+
+- `fidelity` = `1 − RMS(ΔR, ΔG, ΔB, ΔA) / 255`，即 RGBA 四通道均方根误差的补数，越接近 1 越好。
+- `changedPixelRatio` = 任一 RGB 通道差值 `> 8`（满量程 255）的像素所占比例。
+- `textMasked`：把文字区域涂灰后再算一次同样的指标，用来区分差异是来自布局/配色，还是来自不同系统的字体渲染。
+- 参考图和截图都固定在 **2x / DPR 2** 下按原尺寸比对。尺寸不一致时只在右侧和下方补背景色，**不会缩放**。
+
+> [!IMPORTANT]
+> 阈值固定在脚本里，不能通过参数放宽。`RESTORED_WITH_GAPS` 和 `NOT_RESTORED` 都不算“已完成还原”。
 
 ---
 
 ## 命令行工具参考
 
-你也可以在终端直接单独调用这 7 个脚本（均在目标项目根目录下执行，以下 `$SKILL` 指本 Skill 安装目录）：
+所有脚本都可以在终端直接运行（在目标项目根目录执行，`$SKILL` 表示 Skill 的安装目录）。
 
-### 1. `figma_index.py` — 整文件 / 大画板轻量目录索引
+| 脚本 | 作用 |
+|---|---|
+| [`figma_index.py`](#figma_indexpy--整文件--大画板目录) | 整文件 / 大画板目录 |
+| [`figma_fetch.py`](#figma_fetchpy--读取单个节点的设计数据) | 读取单个节点的设计数据 |
+| [`detect_project.py`](#detect_projectpy--识别项目技术栈组件与-token) | 识别项目技术栈、组件与 Token |
+| [`export_assets.py`](#export_assetspy--导出图标与图片) | 导出图标与图片 |
+| [`measure.py`](#measurepy--浏览器截图与逐属性验收) | 浏览器截图与逐属性验收 |
+| [`tasks.py`](#taskspy--多任务拆分预拉取与汇总) | 多任务拆分、预拉取与汇总 |
+| [`clean_markers.py`](#clean_markerspy--清除节点标记) | 清除 `data-figma-node` 标记 |
+| [`doctor.py`](#doctorpy--环境检查与依赖安装) | 环境检查与依赖安装 |
+
+### `figma_index.py` — 整文件 / 大画板目录
 
 ```bash
-# 整文件目录（链接无需带 node-id，自动展开 Page 与 Section）
-python "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>"
+# 整文件目录（链接不需要带 node-id，自动展开 Page 和 Section）
+python3 "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>"
 
-# 对某个 Section 或超长画板下钻查看子区块
-python "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>?node-id=99-1" --depth 3
+# 查看某个 Section 或超长画板下的子区块
+python3 "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>?node-id=99-1" --depth 3
 
-# 为重名/疑似新旧稿候选节点渲染 1x 缩略图以便判别
-python "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>" --thumbnails 10:2,10:8
+# 为重名或新旧版本的候选画板生成 1x 缩略图，方便区分
+python3 "$SKILL/scripts/figma_index.py" "https://www.figma.com/design/<fileKey>/<name>" --thumbnails 10:2,10:8
 ```
 
-### 2. `figma_fetch.py` — 读取单个目标节点并编译设计事实
+其他参数：`--refresh`（忽略缓存）、`--from-json <file>`（离线模式）、`--project <dir>`。
+
+### `figma_fetch.py` — 读取单个节点的设计数据
 
 ```bash
-python "$SKILL/scripts/figma_fetch.py" "https://www.figma.com/design/<fileKey>/<name>?node-id=1-23"
+python3 "$SKILL/scripts/figma_fetch.py" "https://www.figma.com/design/<fileKey>/<name>?node-id=1-23"
 ```
 
-常用参数：
-- `--file-key <key> --node-id <1:23>`：不传完整 URL 时直接指定文件与节点 ID
-- `--project <dir>`：指定目标项目根目录（默认当前目录）
-- `--refresh`：忽略本地缓存，强制重新请求 Figma API
-- `--no-reference`：只编译结构数据，跳过渲染 `reference.png`
-- `--from-json <nodes.json> [--reference <ref.png>]`：离线模式，无需联网和令牌
+| 参数 | 说明 |
+|---|---|
+| `--file-key <key> --node-id <1:23>` | 不传 URL 时直接指定文件和节点 |
+| `--project <dir>` | 目标项目根目录（默认为当前目录） |
+| `--refresh` | 忽略本地缓存，重新请求 Figma API |
+| `--no-reference` | 跳过 `reference.png` 渲染 |
+| `--from-json <nodes.json> [--reference <ref.png>]` | 离线模式，不需要联网和令牌 |
 
-### 3. `detect_project.py` — 识别项目技术栈、本地组件与 Token
+### `detect_project.py` — 识别项目技术栈、组件与 Token
 
 ```bash
-python "$SKILL/scripts/detect_project.py"                     # 单包项目
-python "$SKILL/scripts/detect_project.py" . --package apps/web # Monorepo 子包（自动扫描关联的 workspace UI 包）
+python3 "$SKILL/scripts/detect_project.py"                      # 单包项目
+python3 "$SKILL/scripts/detect_project.py" . --package apps/web # Monorepo 子包（会同时扫描关联的 workspace UI 包）
 ```
 
-直接在标准输出与 `.d2c/project.json` 中返回框架、已装 UI/图标库（自动标注 `workspace-wrapper` 封装库、`base-library` 底层库及 `:where()` 低权重标识 `cssWhere`）、Monorepo `workspace:*` 共享包置顶的本地组件清单（`localComponents`，含入口文件、`props`、`propTypes`、`extends` 与 Vue `slots`）、项目响应式断点与布局壳层（`layoutAdaptation`，含 `@media` / Tailwind `screens` 断点与 `Layout` 壳层 `minWidth / maxWidth`）、CSS 变量数量与启动命令。
+结果输出到终端，并保存到 `.d2c/project.json`，包括：
 
-### 4. `export_assets.py` — 导出图标与位图资源
+- 框架、已安装的 UI 库和图标库。区分项目自己的二次封装库（`workspace-wrapper`）和底层库（`base-library`），并列出各库的导出组件和项目里实际用到的组件。
+- 本地组件清单（`localComponents`），含入口文件、`props`、`propTypes` 和 Vue `slots`，Monorepo 共享包排在最前面。
+- 项目的响应式断点和布局外壳（`layoutAdaptation`），来自 `@media`、Tailwind `screens` 和 Layout 组件的 `minWidth` / `maxWidth`。
+- CSS 变量数量和启动命令。
+
+### `export_assets.py` — 导出图标与图片
 
 ```bash
-python "$SKILL/scripts/export_assets.py" \
-  --design .d2c/<fileKey>_<nodeId> \
-  --out src/assets/figma
+python3 "$SKILL/scripts/export_assets.py" --design .d2c/<fileKey>_<nodeId> --out src/assets/figma
 ```
 
-常用参数：`--ids 1:40,1:41`（仅导出指定节点）、`--no-fills`（跳过照片等位图填充）。
+参数：`--ids 1:40,1:41`（只导出指定节点）、`--no-fills`（跳过照片等位图）。导出后会生成 `asset_manifest.txt`，并把本地路径写回 `skeleton.html`。
 
-### 5. `measure.py` — 真实浏览器截图与属性级验收
+### `measure.py` — 浏览器截图与逐属性验收
 
 ```bash
-# 测量默认视图
-python "$SKILL/scripts/measure.py" \
+# 测量默认状态
+python3 "$SKILL/scripts/measure.py" \
   --design .d2c/<fileKey>_<nodeId> \
   --url http://localhost:5173/your-route
 
-# 测量交互态画板（按传入顺序依次执行填充、悬停、点击打开弹窗/切换 Tab 后再截图比对）
-python "$SKILL/scripts/measure.py" \
+# 测量交互状态：按顺序先输入、再点击打开弹窗，然后截图比对
+python3 "$SKILL/scripts/measure.py" \
   --design .d2c/<fileKey>_<modalNodeId> \
   --url http://localhost:5173/your-route \
   --fill 'input[name="promo"]=VIP' \
   --click "#open-coupon-modal"
 ```
 
-常用参数：
-- `--batch <cases.json | '[...]'>`：多节点 / 多交互态批量测量。将批次内所有页面及各自的 `--responsive` 视口合并进 **1 次 Chromium 冷启动**（通过隔离的 `BrowserContext` 依次采集），大幅缩短多画板与多视口验收耗时
-- `--node-id <1:23>`：仅测量已拉取整页设计中的某个内部子区块/弹窗子树（自动从整页 `reference.png` 裁切该子区块并限定属性/图形比对范围）
-- `--responsive [1280x800,1920x1080]` + `--responsive-strategy <auto|fill|capped|stepped|scale|scroll>`：在源视口像素验收之外，自动在多档屏幕视口执行纯布局响应式验收（检查窄屏横向溢出、新增文字裁切、元素丢失以及宽屏是否写死画板宽未铺满或未居中，保存 `responsive-<width>.png` 截图）
-- `--mask-nodes <1:10,1:11>`：遮罩真实后端接口返回的动态业务图片/视频/二维码节点像素（不稀释未遮罩 UI 区域的误差率，不跳过容器宽高与圆角属性检查；结论如实记入 `RESTORED_WITH_GAPS` 并保留未遮罩原始分 `visual.unmasked`）
-- `--click <selector>` / `--hover <selector>` / `--fill <selector>=<text>`：截图前触发交互动作（均可重复传入，严格按命令行先后顺序执行，用于验收弹窗、抽屉、Tab、下拉菜单、Hover 及表单报错态）
-- `--selector ".card"`：显式指定要截图的根元素选择器（默认查找 `[data-figma-node="<根节点ID>"]`，支持 `<body>` 顶层 Teleport/Portal 弹窗）
-- `--viewport 1440x900`：指定浏览器视口宽高（默认按设计稿宽度自动推断）
-- `--wait-for ".loaded"` / `--wait-ms 500`：等待异步内容出现或额外静置后再采集
-- `--storage-state <auth.json>`：注入 Playwright 标准登录会话快照（同时恢复 `Cookie` 与 `localStorage`，通吃账号密码、扫码、SSO 等各类登录；若项目存在 `.d2c/auth.json` 会自动加载，传 `none` 可显式禁用；首次可用 `npx playwright open <url> --save-storage=.d2c/auth.json` 人工登录一次生成）
-- `--header "Name: Value"`：附加自定义 HTTP 请求头（可重复传入，**仅发往与被测页面同源 `origin` 的请求**，不会泄漏给第三方图片/字体 CDN，也不会把凭证值写入 `report.json`）
-- `--channel chrome`：复用本机已安装的 Google Chrome
-- `--json`：在标准输出打印完整 `report.json`
+**定位与范围**
 
-### 6. `tasks.py` — 多子任务波次规划、批量并发预拉取与只读汇总（零门禁耦合）
+| 参数 | 说明 |
+|---|---|
+| `--selector ".card"` | 指定要截图的根元素（默认为 `[data-figma-node="<根节点ID>"]`，也能找到 Portal / Teleport 挂到 `<body>` 下的弹窗） |
+| `--node-id <1:23>` | 只测量整页设计中的某个子区块或弹窗（自动从整页参考图中裁切对应区域） |
+| `--viewport 1440x900` | 浏览器视口大小（默认根据设计稿宽度推断） |
+| `--batch <cases.json \| '[...]'>` | 批量测量多个节点 / 交互状态，只启动 1 次浏览器 |
+
+**交互与页面准备**
+
+| 参数 | 说明 |
+|---|---|
+| `--click` / `--hover <selector>`、`--fill <selector>=<text>` | 截图前执行的交互，可以重复传入，按命令行顺序执行 |
+| `--dismiss "<selector>"` | 关闭新手引导、协议等前置弹窗（可重复传入，支持 `text=...`，元素不存在时自动跳过） |
+| `--wait-for ".loaded"` / `--wait-ms 500` | 等待异步内容加载完成，或额外等待一段时间 |
+| `--storage-state <auth.json>` | 注入登录状态（Cookie + localStorage）。项目里有 `.d2c/auth.json` 时会自动加载，传 `none` 可禁用。首次可以运行 `npx playwright open <url> --save-storage=.d2c/auth.json` 手动登录一次来生成 |
+| `--header "Name: Value"` | 附加请求头（可重复传入）。**只发给被测页面同源的请求**，不会写入报告 |
+
+**比对选项**
+
+| 参数 | 说明 |
+|---|---|
+| `--responsive [1280x800,1920x1080]` | 额外检查其他屏幕宽度下的布局：是否横向溢出、文字是否被截断、元素是否丢失、大屏是否铺满。不指定尺寸时：项目有声明就用项目的断点；否则桌面稿测 1280 / 1920，移动稿测 320 / 430 |
+| `--responsive-strategy <auto\|fill\|capped\|stepped\|scale\|scroll>` | 响应式策略（默认为 `auto`） |
+| `--mask-nodes <1:10,1:11>` | 遮罩真实接口返回的动态图片、视频、二维码区域，不参与像素比对（容器尺寸和圆角仍然会检查），结论记为 `RESTORED_WITH_GAPS` |
+| `--ref-bg "#rrggbb"` | 参考图背景透明时，指定页面的实际底色 |
+
+**浏览器与输出**
+
+| 参数 | 说明 |
+|---|---|
+| `--channel chrome` / `--executable <path>` | 使用本机 Chrome 或指定的浏览器程序（没有 Playwright Chromium 时会自动改用本机 Chrome） |
+| `--json` | 在终端输出完整的 `report.json` |
+
+### `tasks.py` — 多任务拆分、预拉取与汇总
 
 ```bash
-# 登记拆分出的子任务（兼容纯 "标题=nodeId"；可选 @目录边界 与 ^前置任务ID 以启用波次并行规划）
-python "$SKILL/scripts/tasks.py" set --url "https://www.figma.com/design/<fileKey>/<name>" \
+# 登记子任务，格式为 "标题=nodeId[@落地目录][^前置任务ID]"；设计缺失时写 MISSING
+python3 "$SKILL/scripts/tasks.py" set --url "https://www.figma.com/design/<fileKey>/<name>" \
   "公共导航壳层=96:21500@src/layouts,src/router" \
   "预约主页=96:21556@src/pages/appointment^T1" \
   "取消弹窗=96:21800@src/pages/appointment/CancelModal.tsx^T2" \
   "订单中心=96:22100@src/pages/orders^T1" \
   "异常空状态=MISSING"
 
-# 同 fileKey 单次批量请求 /nodes 与 /images + 多线程并发下载全部 2x reference.png 并编译设计事实
-python "$SKILL/scripts/tasks.py" prefetch --workers 4
+# 批量拉取所有画板的设计数据和 2x 参考图（同一文件合并请求，多线程下载）
+python3 "$SKILL/scripts/tasks.py" prefetch --workers 4
 
-# 中途追加或经用户确认跳过某项
-python "$SKILL/scripts/tasks.py" add "筛选抽屉=96:21950@src/pages/appointment/FilterDrawer.tsx^T2"
-python "$SKILL/scripts/tasks.py" skip T3 --reason "用户确认二期实现"
+# 追加任务，或经用户确认后跳过某项
+python3 "$SKILL/scripts/tasks.py" add "筛选抽屉=96:21950@src/pages/appointment/FilterDrawer.tsx^T2"
+python3 "$SKILL/scripts/tasks.py" skip T3 --reason "用户确认二期实现"
 
-# 自动汇总实测分数、无冲突执行波次 waves、当前可并行波次 readyWave 与测量后源码改动提示（永远退出码 0）
-python "$SKILL/scripts/tasks.py" summary
+# 汇总各任务的测量结果、执行波次、当前可以并行的任务，以及测量后代码是否又被改过（只读，退出码永远为 0）
+python3 "$SKILL/scripts/tasks.py" summary
 ```
 
-### 7. `clean_markers.py` — 清除源码中的节点标记
+以上面的例子来说，T1 先执行；T2 和 T4 都依赖 T1，而且目录不冲突，所以可以并行；T3 依赖 T2，最后执行。
+
+### `clean_markers.py` — 清除节点标记
 
 ```bash
-python "$SKILL/scripts/clean_markers.py"          # 预览将清理哪些文件与标记数量（不改文件）
-python "$SKILL/scripts/clean_markers.py" --apply  # 执行清理
+python3 "$SKILL/scripts/clean_markers.py"                            # 预览要清理的文件和数量，不修改文件
+python3 "$SKILL/scripts/clean_markers.py" --apply                    # 删除源码里的 data-figma-node
+python3 "$SKILL/scripts/clean_markers.py" --apply --clean-artifacts  # 同时删除 .d2c/ 目录
 ```
 
-### 内置还原知识库（`references/`）
+### `doctor.py` — 环境检查与依赖安装
+
+```bash
+python3 "$SKILL/scripts/doctor.py"                          # 只检查（全部就绪时退出码为 0，有缺失时为 1）
+python3 "$SKILL/scripts/doctor.py" --install                # 安装缺少的依赖（等同于 npm run setup）
+python3 "$SKILL/scripts/doctor.py" --install --force-chromium
+python3 "$SKILL/scripts/doctor.py" --json
+```
+
+### 内置还原规则（`references/`）
+
+AI 助手执行到对应步骤时会读取这些文档：
 
 | 文档 | 内容 |
 |---|---|
-| [interaction-and-state.md](references/interaction-and-state.md) | 可交互 `PageView` 交付标准：语义控件无损像素重置、组件内 `useState`/`ref` 状态、结构化 Mock 与对外 `View Contract` Props |
-| [requirement-mapping.md](references/requirement-mapping.md) | PRD ↔ 大型 Figma 两段式探索、历史稿剔除、缺失识别与子任务拆分表规范 |
-| [reading-figma.md](references/reading-figma.md) | 如何解读 `outline.txt` / `design.json`、FIXED/HUG/FILL 尺寸模式、富文本 `segments` 与图片 `crop` |
-| [component-selection.md](references/component-selection.md) | React / Vue 3 存量组件选型优先级、Figma 变体到组件 Props 的映射、主题覆盖顺序 |
-| [layout-rules.md](references/layout-rules.md) | 画板宽度与业务壳层容器的关系、弹性流布局、Flex 子项收缩与溢出防坑清单 |
-| [css-mapping.md](references/css-mapping.md) | Figma 图层属性到 CSS 的精确映射（内外描边、渐变投影、多层背景、单行/多行截断） |
-| [design-fidelity.md](references/design-fidelity.md) | 还原完整性原则、矢量子树与装饰层合图策略、无 Auto Layout 画板的流式重构方法 |
-| [icon-and-assets.md](references/icon-and-assets.md) | 图标库复用判定、原件导出与去重、禁止手绘 SVG 路径、组件自带图标替换方法 |
-| [repair-round.md](references/repair-round.md) | 3 轮修复方法论、测量前页面状态固定、传导位移优先修复顺序、`delta` 与 `diff.png` 解读 |
-
----
-
-## 验收结论与判定标准
-
-| 结论 | 判定条件 | 含义 |
-|---|---|---|
-| **`RESTORED`** | 测量有效，`fidelity ≥ 0.90`，`changedPixelRatio ≤ 0.10`，且 `unmeasured` 为空 | 视觉还原达标，所有校验项均已完成实测 |
-| **`RESTORED_WITH_GAPS`** | 两个视觉指标均达标，但存在未测量项（`unmeasured` 非空） | 视觉整体达标，但存在本机缺失设计字体、静态资源请求失败或部分节点未定位到 DOM 等缺口，需人工知悉 |
-| **`NOT_RESTORED`** | 任一视觉指标未达标，或测量本身无效（如截图全白/全透明） | 存在明显视觉还原偏差，报告中会列出差异最大的区块与具体属性偏差 |
-
-- **指标定义**：
-  - `fidelity` = `1 - RMS(ΔR, ΔG, ΔB, ΔA) / 255`（RGBA 四通道均方根误差的补数）。
-  - `changedPixelRatio` = 任一 RGB 通道差值 `> 8`（满量程 255）的像素占总像素比例。
-  - `textMasked`：报告中同步附带将所有文字区域涂灰排除后的配对指标，方便区分差异来自布局/配色还是跨平台字体渲染。
-  - 参考图与浏览器截图均固定在 **2x / DPR 2** 下原尺寸比对（尺寸不一致时仅在右下边缘补背景色对齐画布，绝不缩放重采样）。
+| [requirement-mapping.md](references/requirement-mapping.md) | PRD 与大型 Figma 文件的对照方法、旧稿排除、缺失设计识别、任务拆分表格式 |
+| [reading-figma.md](references/reading-figma.md) | 如何读 `outline.txt` / `design.json`、FIXED/HUG/FILL 尺寸模式、富文本分段和图片裁切 |
+| [component-selection.md](references/component-selection.md) | React / Vue 3 组件选型顺序、Figma 变体到组件 Props 的对应、主题覆盖顺序 |
+| [layout-rules.md](references/layout-rules.md) | 画板宽度和页面容器的关系、流式布局、Flex 子项收缩和溢出的常见问题 |
+| [css-mapping.md](references/css-mapping.md) | Figma 图层属性到 CSS 的对应（内外描边、渐变、阴影、多层背景、文字截断） |
+| [design-fidelity.md](references/design-fidelity.md) | 还原的完整性要求、矢量和装饰层的合图策略、没有 Auto Layout 的画板如何改写为流式布局 |
+| [icon-and-assets.md](references/icon-and-assets.md) | 何时复用图标库、原件导出和去重、禁止手绘 SVG 路径 |
+| [interaction-and-state.md](references/interaction-and-state.md) | 可交互组件的标准：语义化控件、组件内状态、结构化 Mock 数据、对外 Props |
+| [repair-round.md](references/repair-round.md) | 3 轮修复的方法、测量前如何固定页面状态、修复顺序、如何读 `delta` 和 `diff.png` |
 
 ---
 
@@ -383,31 +514,34 @@ python "$SKILL/scripts/clean_markers.py" --apply  # 执行清理
 
 | 错误码 / 现象 | 原因 | 解决办法 |
 |---|---|---|
-| `FIGMA_TOKEN_MISSING` | 当前环境未读到 `FIGMA_ACCESS_TOKEN` | 在启动 AI 助手的终端设置环境变量后**重启助手会话** |
-| `FIGMA_FORBIDDEN` | 令牌失效、无 `File content` 读取权限，或账号无权访问该设计稿 | 检查令牌有效期及对应 Figma 账号能否在浏览器打开该链接 |
-| `FIGMA_TARGET_MISSING` / `FIGMA_NOT_FOUND` | `figma_fetch` 缺少 `node-id` 或节点已被删除 | 只有整文件链接时先运行 `figma_index.py` 查找画板 `nodeId` |
-| `FIGMA_RATE_LIMITED` | 触发 Figma API 速率限制（自动重试后仍受限） | 稍等 1 分钟重跑；已拉取的响应保存在 `.d2c/cache/` 中，不会重复请求 |
-| `PILLOW_MISSING` / `PLAYWRIGHT_MISSING` / `BROWSER_LAUNCH_FAILED` | 缺少 Pillow、Playwright 或浏览器二进制 | 在 Skill 目录运行 `npm run setup`（或 `python3 scripts/doctor.py --install`）；有本机 Chrome 时会自动回退复用 |
-| `QA_REFERENCE_TRANSPARENT` | 透明底参考图未检测到不透明宿主底色而回退为 `#ffffff`，暗色主题下可能误报高 Diff | 测量时显式传入 `--ref-bg "#rrggbb"` 指定真实页面底色 |
-| 首次打开页面被新手引导/协议/活动弹窗遮挡 | 业务页存在偶现前置弹窗 | 测量时传入 `--dismiss "<selector>"`（可重复，支持 `text=...`，不存在时静默跳过） |
-| `PAGE_UNREACHABLE` | 本地开发服务器未启动、端口不对或路由需要登录 | 先确认浏览器能正常打开传给 `--url` 的地址 |
-| `ACTION_TARGET_NOT_FOUND` / `ACTION_TARGET_AMBIGUOUS` | `--click` / `--hover` / `--fill` 指定的触发元素未出现或匹配到了多个元素 | 检查前置动作顺序与触发元素选择器的唯一性 |
-| `SELECTOR_NOT_FOUND` / `SELECTOR_AMBIGUOUS` | 页面中找不到根节点的 `data-figma-node`（或匹配到了多个元素） | 给实现根节点加上唯一的 `data-figma-node="<根ID>"`，或通过 `--selector` 显式传入选择器 |
-| 数值达标但结论为 `RESTORED_WITH_GAPS`，提示 `design fonts not available` | 设计稿使用的字体（如 `Inter`、`SF Pro Text`）在页面或本机未安装，浏览器回退到了系统字体 | 在项目中引入对应 `@font-face` Web 字体，或确认字体差异可接受后按现状交付 |
+| `FIGMA_TOKEN_MISSING` | 没有读取到 `FIGMA_ACCESS_TOKEN` | 在启动 AI 助手的终端里设置环境变量，然后**重启助手会话** |
+| `FIGMA_FORBIDDEN` | 令牌失效、没有 File content 读取权限，或账号无权访问该文件 | 检查令牌是否过期，以及这个 Figma 账号能否在浏览器里打开该链接 |
+| `FIGMA_TARGET_MISSING` / `FIGMA_NOT_FOUND` | 链接没有 `node-id`，或节点已被删除 | 只有整文件链接时，先运行 `figma_index.py` 找到画板的 `nodeId` |
+| `FIGMA_RATE_LIMITED` | 自动重试后仍然触发 Figma API 限流 | 等 1 分钟再重跑；已拉取的数据缓存在 `.d2c/cache/`，不会重复请求 |
+| `PILLOW_MISSING` / `PLAYWRIGHT_MISSING` / `BROWSER_LAUNCH_FAILED` | 缺少 Pillow、Playwright 或浏览器 | 在 Skill 目录运行 `npm run setup`；本机有 Chrome 时会自动使用 |
+| `PAGE_UNREACHABLE` | 开发服务器没启动、端口不对，或页面需要登录 | 先确认浏览器能打开 `--url` 指定的地址；需要登录的页面见 `--storage-state` |
+| `SELECTOR_NOT_FOUND` / `SELECTOR_AMBIGUOUS` | 页面中找不到带根节点 `data-figma-node` 的元素，或找到了多个 | 给根元素加唯一的 `data-figma-node="<根ID>"`，或用 `--selector` 指定 |
+| `ACTION_TARGET_NOT_FOUND` / `ACTION_TARGET_AMBIGUOUS` | `--click` / `--hover` / `--fill` 指定的元素没有出现，或匹配到多个 | 检查交互的先后顺序和选择器是否唯一 |
+| `STORAGE_STATE_NOT_FOUND` / `STORAGE_STATE_INVALID` | 登录状态文件不存在或格式不对 | 重新运行 `npx playwright open <url> --save-storage=.d2c/auth.json` |
+| `UNSAFE_PATH` / `PROTECTED_PATH` | 写入路径在项目外，或属于受保护的位置 | 换成项目内的普通目录 |
+| `QA_REFERENCE_TRANSPARENT` | 参考图背景透明，默认按白色比对，深色页面可能误报差异 | 用 `--ref-bg "#rrggbb"` 指定页面的实际底色 |
+| 页面被新手引导、协议、活动弹窗挡住 | 页面打开时会弹出前置弹窗 | 用 `--dismiss "<selector>"` 自动关闭 |
+| 数值达标但结论为 `RESTORED_WITH_GAPS`，提示 `design fonts not available` | 设计稿用的字体（如 `Inter`、`SF Pro Text`）没有安装，浏览器用了其他字体 | 在项目里引入对应的 Web 字体；如果字体差异可以接受，也可以按现状交付 |
 
 ---
 
 ## 数据安全与边界
 
-- **凭据不落盘**：`FIGMA_ACCESS_TOKEN` 仅从进程环境变量读取，通过 `X-Figma-Token` 请求头发送，绝不写入 URL、缓存文件、日志或报告；任何标准输出与错误日志中的 `figd_*` 字样均自动脱敏为 `***`。
-- **写入隔离**：所有文件写入强制校验路径位于目标项目根目录之内；拒绝 `..` 目录穿越与指向项目外的符号链接逃逸（`UNSAFE_PATH`），拒绝写入 `.git`、`node_modules`、`.env*` 及各类私钥证书文件（`PROTECTED_PATH`）。
-- **零隐式篡改**：不自动执行 `npm install` 修改项目依赖，不主动改写项目业务配置。
-- **出网范围**：仅在执行 `figma_index.py` / `figma_fetch.py` / `export_assets.py` 时访问 `api.figma.com` 及其签名资源地址，在执行 `measure.py` 时访问你指定的 `--url`。
+- **令牌不落盘**：`FIGMA_ACCESS_TOKEN` 只从环境变量读取，通过 `X-Figma-Token` 请求头发送，不会写进 URL、缓存、日志或报告。输出中出现的 `figd_*` 都会被替换成 `***`。
+- **写入限制在项目内**：所有写入都会检查路径必须在目标项目根目录之内。不允许 `..` 跳出目录，也不允许通过符号链接写到项目外（`UNSAFE_PATH`）；不允许写入 `.git`、`node_modules`、`.env*` 和私钥证书类文件（`PROTECTED_PATH`）。
+- **不修改项目依赖**：运行依赖只装在 Skill 目录里（`.venv`、`node_modules`），不会在你的项目里执行 `npm install`。AI 助手需要新增项目依赖、改全局样式或主题配置时，会先询问你。
+- **网络访问范围**：只有 `figma_index.py`、`figma_fetch.py`、`export_assets.py`、`tasks.py prefetch` 会访问 `api.figma.com` 及其图片资源地址；`measure.py` 只访问你指定的 `--url`。
 
 ## 已知限制
 
-- 有对应 Figma 画板的交互态（弹窗、抽屉、Tab、Hover、报错态）均可通过 `--click` / `--hover` / `--fill` 触发并逐态量化验收；**没有独立 Figma 画板**的纯业务逻辑（如点击关闭弹窗消失、接口翻页请求）不做像素比对，仅记录运行期控制台与页面报错。
-- Vue 2 未纳入测试与支持目标。
+- 有对应 Figma 画板的交互状态（弹窗、抽屉、Tab、Hover、报错状态）可以用 `--click` / `--hover` / `--fill` 触发后逐个测量。**没有对应画板**的交互逻辑（如点击关闭弹窗、翻页请求）不做像素比对，只检查控件是否真的可以交互，并记录页面报错。
+- 不支持 Vue 2。
+- 字体渲染因操作系统而异。设计字体没有安装时，文字相关的差异会被标记为未测量项。
 
 ---
 
@@ -416,9 +550,20 @@ python "$SKILL/scripts/clean_markers.py" --apply  # 执行清理
 ```bash
 pip install -r requirements.txt
 npm install && npx playwright install chromium
-python -B -m unittest discover -s tests -v
+python3 -B -m unittest discover -s tests -v
+```
+
+仓库结构：
+
+```text
+d2c/
+├── SKILL.md          # AI 助手读取的执行规范（入口）
+├── scripts/          # 8 个命令行脚本 + lib/ 公共模块 + capture.mjs（Playwright 采集）
+├── references/       # 9 篇还原规则文档，按步骤读取
+├── examples/         # 离线示例：coupon-card（正确实现 / 有缺陷的实现 / 设计 JSON / 参考图）
+└── tests/            # 单元测试
 ```
 
 ## 许可证
 
-MIT License，详见 [LICENSE](LICENSE)。
+[MIT License](LICENSE)
