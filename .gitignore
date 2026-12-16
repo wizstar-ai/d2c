@@ -1,5 +1,5 @@
 node_modules/
 __pycache__/
 *.pyc
-.design-to-code/
+.d2c/
 .pytest_cache/

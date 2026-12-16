@@ -38,8 +38,8 @@ def parse_viewport_spec(spec: str) -> Dict[str, int]:
 
 
 def load_project_adaptation(root_dir: Path, url: str = "") -> Optional[Dict[str, Any]]:
-    """Load optional .design-to-code/layout-adaptation.json (or design-cache/layout-adaptation.json)."""
-    for rel in (".design-to-code/layout-adaptation.json", "design-cache/layout-adaptation.json"):
+    """Load optional .d2c/layout-adaptation.json (or design-cache/layout-adaptation.json)."""
+    for rel in (".d2c/layout-adaptation.json", "design-cache/layout-adaptation.json"):
         path = root_dir / rel
         if not path.is_file():
             continue
@@ -103,8 +103,8 @@ def planned_viewports(
 
 
 def load_detected_project_adaptation(root_dir: Path) -> Optional[Dict[str, Any]]:
-    """Load auto-detected layoutAdaptation from .design-to-code/project.json written by detect_project.py."""
-    path = root_dir / ".design-to-code" / "project.json"
+    """Load auto-detected layoutAdaptation from .d2c/project.json written by detect_project.py."""
+    path = root_dir / ".d2c" / "project.json"
     if not path.is_file():
         return None
     try:

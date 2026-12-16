@@ -1,1 +1,1 @@
-"""Shared helpers for the design-to-code scripts."""
+"""Shared helpers for the d2c scripts."""

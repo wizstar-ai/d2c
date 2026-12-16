@@ -29,12 +29,12 @@ class GitExcludeAndCleanupTests(unittest.TestCase):
             # Project-root tracked .gitignore is never created/dirtied.
             self.assertFalse((root / ".gitignore").exists())
             lines = exclude.read_text(encoding="utf-8").splitlines()
-            self.assertIn(".design-to-code/", lines)
+            self.assertIn(".d2c/", lines)
 
             # Idempotent on repeated calls.
             common.work_dir(root)
             lines_again = exclude.read_text(encoding="utf-8").splitlines()
-            self.assertEqual(lines_again.count(".design-to-code/"), 1)
+            self.assertEqual(lines_again.count(".d2c/"), 1)
 
     def test_work_dir_writes_git_info_exclude_worktree(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,7 +52,7 @@ class GitExcludeAndCleanupTests(unittest.TestCase):
             common.work_dir(wt_root)
             exclude = common_git / "info" / "exclude"
             self.assertTrue(exclude.is_file())
-            self.assertIn(".design-to-code/", exclude.read_text(encoding="utf-8").splitlines())
+            self.assertIn(".d2c/", exclude.read_text(encoding="utf-8").splitlines())
 
     def test_clean_markers_two_tiers(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,11 +73,11 @@ class GitExcludeAndCleanupTests(unittest.TestCase):
             dry = json.loads(buf.getvalue())
             self.assertEqual(dry["markers"], 2)
             self.assertFalse(dry["applied"])
-            self.assertEqual(dry["artifactsPath"], ".design-to-code")
+            self.assertEqual(dry["artifactsPath"], ".d2c")
             self.assertFalse(dry["artifactsCleaned"])
             self.assertTrue(wdir.exists())
 
-            # 2) --apply removes markers but keeps .design-to-code/ intact.
+            # 2) --apply removes markers but keeps .d2c/ intact.
             buf = io.StringIO()
             with redirect_stdout(buf):
                 clean_markers.main([str(root), "--apply"])
@@ -87,7 +87,7 @@ class GitExcludeAndCleanupTests(unittest.TestCase):
             self.assertNotIn("data-figma-node", src.read_text(encoding="utf-8"))
             self.assertTrue(wdir.exists())
 
-            # 3) --apply --clean-artifacts deletes .design-to-code/ cleanly.
+            # 3) --apply --clean-artifacts deletes .d2c/ cleanly.
             buf = io.StringIO()
             with redirect_stdout(buf):
                 clean_markers.main([str(root), "--apply", "--clean-artifacts"])

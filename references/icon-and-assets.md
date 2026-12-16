@@ -22,12 +22,12 @@
 ## 3. 导出
 
 ```bash
-python scripts/export_assets.py --design .design-to-code/<fileKey>_<nodeId> --out src/assets/<页面名>
+python scripts/export_assets.py --design .d2c/<fileKey>_<nodeId> --out src/assets/<页面名>
 ```
 
 - 以整颗图形根为单位导出，其中嵌套的子实例属于它所在的图形，不再单独导出。
 - 纯矢量导出 SVG；含位图内容导出 PNG。
-- 输出按字节去重，生成 `assets.json` 与**精简可读的 `.design-to-code/<dir>/asset_manifest.txt` 接线表**（每行一个导出文件及其对应的 `#nodeId`、尺寸和图层名，同时自动回填 `skeleton.html` 中的 `<img src="...">`）。写代码前先读 `asset_manifest.txt`，逐项引用，不要手工改名或复制。
+- 输出按字节去重，生成 `assets.json` 与**精简可读的 `.d2c/<dir>/asset_manifest.txt` 接线表**（每行一个导出文件及其对应的 `#nodeId`、尺寸和图层名，同时自动回填 `skeleton.html` 中的 `<img src="...">`）。写代码前先读 `asset_manifest.txt`，逐项引用，不要手工改名或复制。
 - **接口 Mock 绝不等于图片用 Emoji 占位**：当用户要求“接口数据先 mock”时，Mock 数据中的封面图、商品/内容缩略图、头像、卡片纹理底图、主视觉装饰图字段**必须 `import` 引用 `asset_manifest.txt` 里导出的真实 PNG/SVG 文件**；**严禁**用 Emoji（`🚗`、`⭐`、`🖼️`）、空字符串或灰白空框代替已导出的设计稿图片。
 - 导出文件不要压缩、转码、重采样或改写 SVG 内容。
 

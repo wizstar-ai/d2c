@@ -70,7 +70,7 @@ class TestDoctorChecks(unittest.TestCase):
     def test_format_report_includes_all_four_checks(self):
         report = {
             "status": "MISSING_DEPS",
-            "skillDir": "/tmp/design-to-code",
+            "skillDir": "/tmp/d2c",
             "ready": False,
             "runtimeReady": False,
             "checks": {

@@ -137,7 +137,7 @@ class DecorativeClusterTests(unittest.TestCase):
     def test_export_assets_composes_cluster_and_cleans_orphans(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            ddir = root / ".design-to-code" / "demo_10-1"
+            ddir = root / ".d2c" / "demo_10-1"
             ddir.mkdir(parents=True)
             ir = design_ir.build_ir(_make_card_with_scattered_decor())
             (ddir / "design.json").write_text(
@@ -192,7 +192,7 @@ class DecorativeClusterTests(unittest.TestCase):
             existing_file = out_dir / "santa-existing.png"
             existing_file.write_bytes(img_bytes.read_bytes())
 
-            ddir = root / ".design-to-code" / "modal_20-1"
+            ddir = root / ".d2c" / "modal_20-1"
             ddir.mkdir(parents=True)
             (ddir / "design.json").write_text(
                 json.dumps({"roots": [], "meta": {"fileKey": "demo", "nodeId": "20:1"}}), encoding="utf-8"

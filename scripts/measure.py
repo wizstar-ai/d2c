@@ -12,7 +12,7 @@ The conclusion (RESTORED / RESTORED_WITH_GAPS / NOT_RESTORED) is computed from t
 thresholds. Nothing here blocks your work; it tells you where to look next.
 
 Usage:
-  python scripts/measure.py --design .design-to-code/<dir> --url http://localhost:5173/page
+  python scripts/measure.py --design .d2c/<dir> --url http://localhost:5173/page
   python scripts/measure.py --design <dir> --url <url> --selector ".card" --viewport 1440x900
   python scripts/measure.py --design <dir> --url <url> --click "#open-modal" --selector ".modal-card"
 """
@@ -118,7 +118,7 @@ def parse_args(argv=None):
     parser.add_argument("--wait-for", help="selector to wait for before capturing")
     parser.add_argument("--wait-ms", type=int, default=0, help="extra settle time after load")
     parser.add_argument("--storage-state", metavar="PATH",
-                        help="Playwright storageState JSON (cookies + localStorage; auto-loads .design-to-code/auth.json if present; 'none' disables)")
+                        help="Playwright storageState JSON (cookies + localStorage; auto-loads .d2c/auth.json if present; 'none' disables)")
     parser.add_argument("--header", dest="headers", action="append", default=[], metavar="NAME:VALUE",
                         help="extra HTTP header sent ONLY to same-origin requests (repeatable, e.g. 'Authorization: Bearer ...')")
     parser.add_argument("--project", help="project root (default: current directory)")
@@ -158,13 +158,13 @@ def resolve_storage_state(raw_spec: str | None, root_dir: Path) -> Path | None:
                 "STORAGE_STATE_NOT_FOUND",
                 f"storage state file not found: {cleaned}",
                 "save a logged-in browser session once with "
-                "`npx playwright open <url> --save-storage=.design-to-code/auth.json`",
+                "`npx playwright open <url> --save-storage=.d2c/auth.json`",
             )
         doc = read_json(path)
         if not isinstance(doc, dict):
             raise SkillError("STORAGE_STATE_INVALID", f"{cleaned} must be a Playwright storageState JSON object")
         return path
-    auto_path = root_dir / ".design-to-code" / "auth.json"
+    auto_path = root_dir / ".d2c" / "auth.json"
     if auto_path.is_file():
         doc = read_json(auto_path)
         if isinstance(doc, dict):

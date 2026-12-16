@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize Figma REST nodes into a loss-aware design-to-code IR.
+"""Normalize Figma REST nodes into a loss-aware d2c IR.
 
 The IR intentionally keeps source Figma values alongside normalized web semantics.
 This prevents the code generator/LLM from having to guess layout or visual facts.

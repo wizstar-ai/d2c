@@ -8,7 +8,7 @@ Figma 画板宽度（如 `1320px` / `1440px` / `1920px`）只是**设计基准�
 
 ### 第一级：优先遵循当前项目的布局适配规则（默认）
 - **嵌入已有宿主页时**：先读挂载页的父容器与上下同级兄弟模块。同级兄弟是全屏流式铺满（`width: 100%`）时，新模块根容器必须同样 `width: 100%; min-width: 0` 与兄弟对齐——**严禁**私自套 `max-width: <画板宽>; margin: 0 auto`（`measure.py` 会报错 `HOST_WIDTH_MISMATCH`）。
-- **新建独立页面时**：遵循 `.design-to-code/layout-adaptation.json` 或 `detect_project.py` 探测出的 `layoutAdaptation.detectedStrategy`：
+- **新建独立页面时**：遵循 `.d2c/layout-adaptation.json` 或 `detect_project.py` 探测出的 `layoutAdaptation.detectedStrategy`：
   - `fill`（全屏流式，如侧栏/顶栏壳层 + `flex: 1` / `width: 100%` 主区）：页面根写 `width: 100%; min-width: 0`，随可用宽度铺满；
   - `capped`（居中限宽，如项目既有 Layout 声明 `max-width: <项目上限>px; margin: 0 auto`）：复用项目已有的 `detectedMaxWidth`，不要私造设计稿画板宽；
   - `stepped`（项目已有 `@media` 分段栅格）：复用项目既有断点与容器样式；
@@ -64,10 +64,10 @@ Figma 画板宽度（如 `1320px` / `1440px` / `1920px`）只是**设计基准�
 
 ```bash
 # 按项目探测策略（project.json -> layoutAdaptation）在 1280x800 与 1920x1080 加测布局健康度
-python scripts/measure.py --design .design-to-code/<dir> --url http://localhost:5173/page --responsive
+python scripts/measure.py --design .d2c/<dir> --url http://localhost:5173/page --responsive
 
-# 若项目采用定宽居中或自定义多档规范，可显式传 --responsive-strategy capped 或配置 .design-to-code/layout-adaptation.json
-python scripts/measure.py --design .design-to-code/<dir> --url http://localhost:5173/page \
+# 若项目采用定宽居中或自定义多档规范，可显式传 --responsive-strategy capped 或配置 .d2c/layout-adaptation.json
+python scripts/measure.py --design .d2c/<dir> --url http://localhost:5173/page \
   --responsive 1280x800,1920x1080 --responsive-strategy fill
 ```
 

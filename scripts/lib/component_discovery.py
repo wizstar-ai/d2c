@@ -77,7 +77,7 @@ SCOPED_PKG_RE = re.compile(r"(?:@[a-z0-9_.-]+/)?[a-z0-9][a-z0-9_.-]*")
 PASCAL_RE = re.compile(r"^[A-Z][A-Za-z0-9_]{1,40}$")
 RULE_FILENAMES = ("AGENTS.md", "CLAUDE.md", ".cursorrules", ".github/copilot-instructions.md")
 
-SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".design-to-code", "out"}
+SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".d2c", "out"}
 SRC_EXTS = {".tsx", ".jsx", ".vue", ".ts", ".js"}
 
 

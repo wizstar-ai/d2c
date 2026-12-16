@@ -25,7 +25,7 @@ STYLING = {
     "styled-components": "styled-components", "@emotion/react": "Emotion", "@emotion/styled": "Emotion",
     "@vanilla-extract/css": "vanilla-extract", "unocss": "UnoCSS", "@pandacss/dev": "Panda CSS",
 }
-SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".design-to-code", "out"}
+SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".next", ".nuxt", "coverage", ".d2c", "out"}
 STYLE_EXT = {".css", ".scss", ".sass", ".less"}
 CODE_EXT = {".tsx", ".jsx", ".vue", ".ts", ".js"}
 COMP_EXT = {".tsx", ".jsx", ".vue"}
@@ -577,7 +577,7 @@ def detect(base: Path, root: Path) -> dict:
 
     adaptation_decl = None
     declared_strategy = None
-    for cand in (root / ".design-to-code" / "layout-adaptation.json", root / "design-cache" / "layout-adaptation.json"):
+    for cand in (root / ".d2c" / "layout-adaptation.json", root / "design-cache" / "layout-adaptation.json"):
         if cand.is_file():
             adaptation_decl = cand.relative_to(root).as_posix()
             try:
@@ -650,7 +650,7 @@ def main(argv=None) -> int:
         brief["localComponentsTotal"] = len(result["localComponents"])
     brief["cssVariables"] = len(result["cssVariables"])
     brief["componentFiles"] = len(result["componentFiles"])
-    brief["full"] = ".design-to-code/project.json"
+    brief["full"] = ".d2c/project.json"
     print(json.dumps(brief, ensure_ascii=False, indent=2))
     return 0
 

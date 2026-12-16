@@ -4,7 +4,7 @@
 Identical files are written once: every node that renders the same bytes points at the same file.
 
 Usage:
-  python scripts/export_assets.py --design .design-to-code/<dir> --out src/assets/figma
+  python scripts/export_assets.py --design .d2c/<dir> --out src/assets/figma
   python scripts/export_assets.py --design <dir> --out <dir> --ids 1:40,1:41   # only some graphics
 """
 from __future__ import annotations

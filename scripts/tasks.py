@@ -2,7 +2,7 @@
 """Read-only task ledger, wave parallelism planner & batch prefetcher for multi-screen restorations.
 
 Never blocks any other script. Records split sub-tasks (with optional @scope file boundaries and ^dependsOn
-task edges) in .design-to-code/tasks.json, plans conflict-free execution waves, batch-prefetches Figma
+task edges) in .d2c/tasks.json, plans conflict-free execution waves, batch-prefetches Figma
 bundles in parallel, and derives live status from real disk artifacts (design.json & measure/*/report.json):
   - PENDING             not fetched yet
   - UNMEASURED          fetched, but measure.py has not run on it yet
@@ -45,7 +45,7 @@ from lib.figma_api import FigmaClient  # noqa: E402
 MISSING_TOKENS = {"missing", "none", "-", "n/a", ""}
 PREFIX_RE = re.compile(r"^T\d+\s*[:：\-]?\s*", re.I)
 MODIFIER_TAIL_RE = re.compile(r"(?:@([^@^]+)|\^([^@^]+))\s*$")
-SKIP_WALK_DIRS = {"node_modules", ".git", ".design-to-code", "__pycache__", "dist", "build"}
+SKIP_WALK_DIRS = {"node_modules", ".git", ".d2c", "__pycache__", "dist", "build"}
 
 
 def _ledger_path(root: Path) -> Path:
@@ -225,7 +225,7 @@ def _derive_task_state(root: Path, item: Dict[str, Any], wave_num: Optional[int]
     if item.get("designMissing") or not item.get("nodeId") or not item.get("fileKey"):
         out["state"] = "DESIGN_MISSING"
         return out
-    ddir = root / ".design-to-code" / design_dir_name(item["fileKey"], item["nodeId"])
+    ddir = root / ".d2c" / design_dir_name(item["fileKey"], item["nodeId"])
     if not (ddir / "design.json").exists():
         out["state"] = "PENDING"
         return out
@@ -308,7 +308,7 @@ def _run_prefetch(root: Path, existing: Optional[dict], args, client=None) -> in
     for t in existing["tasks"]:
         if t.get("skipped") or t.get("designMissing") or not t.get("fileKey") or not t.get("nodeId"):
             continue
-        ddir = root / ".design-to-code" / design_dir_name(t["fileKey"], t["nodeId"])
+        ddir = root / ".d2c" / design_dir_name(t["fileKey"], t["nodeId"])
         need_design = args.refresh or not (ddir / "design.json").is_file()
         need_ref = (not args.no_reference) and (args.refresh or not (ddir / "reference.png").is_file())
         if need_design or need_ref:
@@ -459,7 +459,7 @@ def main(argv=None, client=None) -> int:
         print(json.dumps({
             "status": "OK", "tasks": len(items), "waves": waves,
             **({"warnings": warnings} if warnings else {}),
-            "ledger": ".design-to-code/tasks.json",
+            "ledger": ".d2c/tasks.json",
         }, ensure_ascii=False))
         return 0
 
@@ -475,7 +475,7 @@ def main(argv=None, client=None) -> int:
         print(json.dumps({
             "status": "OK", "tasks": len(tasks_list), "waves": waves,
             **({"warnings": warnings} if warnings else {}),
-            "ledger": ".design-to-code/tasks.json",
+            "ledger": ".d2c/tasks.json",
         }, ensure_ascii=False))
         return 0
 
