@@ -13,7 +13,7 @@
 
 ## 目录
 
-- [为什么需要它](#为什么需要它)
+- [解决什么问题](#解决什么问题)
 - [工作原理](#工作原理)
 - [核心特性](#核心特性)
 - [支持范围](#支持范围)
@@ -28,7 +28,7 @@
 
 ---
 
-## 为什么需要它
+## 解决什么问题
 
 用 AI 做“设计稿转代码”时，通常会遇到这四个问题：
 
@@ -43,22 +43,23 @@
 
 ## 工作原理
 
-D2C 采用 **“脚本提供事实，AI 负责编码，结论由机器计算”** 的分工：
+整个过程分三个阶段：**看懂 → 动手 → 验收**。验收不通过就回到“动手”阶段定向修复，直到达标。
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 28, "padding": 6}, "themeVariables": {"fontSize": "13px"}}}%%
 flowchart LR
-    A["Figma 链接<br/>(可附 PRD)"] --> B["figma_index / tasks<br/>画板目录与任务拆分"]
-    B --> C["figma_fetch<br/>设计事实 + 参考图"]
-    P["你的项目"] --> D["detect_project<br/>组件库 / Token / 布局规则"]
-    C --> E["AI 助手编码<br/>复用组件 + 加 data-figma-node"]
-    D --> E
-    E --> F["measure.py<br/>真实浏览器截图与比对"]
-    F -->|"NOT_RESTORED<br/>(最多修 3 轮)"| E
-    F -->|"RESTORED"| G["交付报告"]
+    IN(["Figma 链接"]) --> S1["🔍 看懂<br/>确定范围 · 读设计 · 看项目"] --> S2["🛠️ 动手<br/>选组件 · 导资源 · 写代码"] --> S3["📏 验收<br/>浏览器截图 · 逐项比对"]
+    S3 -- 达标 --> OK(["✅ 交付"])
+    S3 -. "未达标 · 最多 3 轮" .-> S2
+
+    classDef io fill:#1F2937,stroke:#1F2937,color:#FFFFFF
+    class IN,OK io
+    style S1 fill:#EEF4FF,stroke:#93B4FD,color:#1E3A8A
+    style S2 fill:#ECFDF3,stroke:#86EFAC,color:#14532D
+    style S3 fill:#FFF7ED,stroke:#FDBA74,color:#7C2D12
 ```
 
-- **脚本负责**：确定性的事情，比如画板目录、设计数据编译、资源导出、浏览器测量和结论计算。
-- **AI 助手负责**：理解需求、选择组件、编写代码、根据测量报告修复。
+**脚本负责“量”，AI 负责“写”，是否达标由数字说了算。** 读取设计、扫描项目、浏览器测量和计算结论都由脚本完成；理解需求、选择组件、编写和修复代码由 AI 助手完成。各步骤的详细说明见 [6 步工作流](#6-步工作流)。
 
 ---
 
