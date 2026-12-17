@@ -1,6 +1,7 @@
 """Which design nodes are graphics (exported as files) and which are rebuilt as DOM."""
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
@@ -57,7 +58,31 @@ def is_css_glass_panel(node) -> bool:
     return has_bg_blur or has_translucent_fill
 
 
-def graphic_roots(ir) -> Dict[str, List[str]]:
+def is_simple_css_shape(node) -> bool:
+    """Only intact, flat ellipses and plain horizontal rules. Old IR lacks proof, so keep its SVG."""
+    kind = node.get("type")
+    if kind not in ("ELLIPSE", "LINE") or node.get("children") or node.get("effects"):
+        return False
+    asset = node.get("asset") or {}
+    if (asset.get("exportSettings") or abs(node.get("rotation") or 0) > 1e-6
+            or node.get("blendMode") not in (None, "NORMAL", "PASS_THROUGH")):
+        return False
+    fills, strokes = node.get("fills") or [], node.get("strokes") or []
+    if len(fills) + len(strokes) != 1:
+        return False
+    paint = (fills or strokes)[0]
+    if paint.get("type") != "SOLID" or not paint.get("color") or paint.get("blendMode") not in (None, "NORMAL"):
+        return False
+    if kind == "LINE":
+        box = node.get("source") or {}
+        return bool(strokes and asset.get("plainLine") and ((node.get("border") or {}).get("strokeWeight") or 0) > 0
+                    and (box.get("width") or 0) > 0 and box.get("height") is not None and 0 <= box["height"] < .001)
+    arc = asset.get("arcData") or {}
+    return bool(fills and arc.get("innerRadius") == 0 and arc.get("startingAngle") == 0
+                and math.isclose(arc.get("endingAngle") or 0, math.tau, abs_tol=1e-6))
+
+
+def graphic_roots(ir, css_shapes=None) -> Dict[str, List[str]]:
     """Topmost graphic boundaries; a subtree with visible text is never flattened into an image.
 
     Returns:
@@ -65,12 +90,17 @@ def graphic_roots(ir) -> Dict[str, List[str]]:
     """
     result: Dict[str, List[str]] = {}
 
-    def visit(node):
+    def visit(node, masked=False):
         if node.get('visible') is False or node.get('opacity') == 0:
             return
         descendants = list(walk([node]))
         has_text = any(n['type'] == 'TEXT' for n in descendants)
         named_icon = bool(ICON_NAME.search(node.get('name') or ''))
+        masked = masked or 'mask-container' in (node.get('tags') or [])
+        if not masked and not named_icon and is_simple_css_shape(node):
+            if css_shapes is not None:
+                css_shapes.append(node['id'])
+            return
         # A page with only icons is still a layout container, not one giant icon.
         vector_tree = (
             (node.get('asset') or {}).get('vectorOnlySubtree')
@@ -92,7 +122,7 @@ def graphic_roots(ir) -> Dict[str, List[str]]:
             result[node['id']] = [n['id'] for n in descendants]
             return
         for child in node.get('children', []):
-            visit(child)
+            visit(child, masked)
 
     for root in ir['roots']:
         visit(root)

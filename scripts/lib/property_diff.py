@@ -10,7 +10,7 @@ import re
 from .design_ir import walk
 from .graphics import graphic_roots
 
-BOX_TYPES = ('FRAME', 'RECTANGLE', 'INSTANCE', 'COMPONENT')
+BOX_TYPES = ('FRAME', 'RECTANGLE', 'ELLIPSE', 'INSTANCE', 'COMPONENT')
 MIN_OVERLAP = 0.5
 TOLERANCE = {'position': 2, 'size': 2, 'fontSize': 0.5, 'lineHeight': 1, 'radius': 1, 'borderWidth': 0.5,
              'channel': 6, 'alpha': 0.03}

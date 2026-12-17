@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from lib.common import read_json
+from lib.control_semantics import IMPORT_PATTERN, component_category, file_control_usage
 
 # Common UI primitive names used as structural evidence that a package is a UI component library
 # (not a fixed list of package names — works for any private or open-source library).
@@ -66,10 +67,7 @@ UI_PKG_NAME_RE = re.compile(
 )
 ICON_PKG_NAME_RE = re.compile(r"(?:^|/|-)(?:icons?|iconify|lucide|heroicons|tabler|phosphor)(?:-|$)", re.I)
 
-IMPORT_RE = re.compile(
-    r"""import\s+(?:type\s+)?(?:\{([^}]{1,800})\}|([A-Z][A-Za-z0-9_]*))\s+from\s+['"]([^'"]+)['"]""",
-    re.S,
-)
+IMPORT_RE = re.compile(IMPORT_PATTERN, re.S)
 EXPORT_NAMED_RE = re.compile(r"""export\s+(?:declare\s+)?(?:const|let|var|function|class)\s+([A-Z][A-Za-z0-9_]*)""")
 EXPORT_BLOCK_RE = re.compile(r"""export\s+(?!type\s*\{)\{([^}]{1,1200})\}(?:\s*from\s*['"]([^'"]+)['"])?""", re.S)
 EXPORT_STAR_RE = re.compile(r"""export\s+\*\s+from\s+['"]([^'"]+)['"]""")
@@ -98,8 +96,13 @@ def _is_non_ui_package(pkg: str) -> bool:
     return any(low.startswith(pref) for pref in NON_UI_PREFIXES)
 
 
-def scan_source_imports(base: Path, max_files: int = 1200) -> Dict[str, Dict[str, object]]:
-    """Scan project source files to find which external packages export PascalCase UI components in real use."""
+def scan_source_imports(base: Path, max_files: int = 1200,
+                        controls: Optional[Dict[str, Dict[str, int]]] = None) -> Dict[str, Dict[str, object]]:
+    """Scan project source files to find which external packages export PascalCase UI components in real use.
+
+    When `controls` is given, the same pass counts files per control category that render it natively
+    or through a component, e.g. `{"action": {"native": 4, "component": 0}}`.
+    """
     usage: Dict[str, Dict[str, object]] = {}
     seen = 0
     for dirpath, dirnames, filenames in os.walk(base):
@@ -116,6 +119,12 @@ def scan_source_imports(base: Path, max_files: int = 1200) -> Dict[str, Dict[str
                 text = fpath.read_text(encoding="utf-8", errors="ignore")[:80_000]
             except OSError:
                 continue
+            if controls is not None and ext in (".tsx", ".jsx", ".vue", ".js"):
+                native, components = file_control_usage(text, ext == ".vue")
+                for kind, categories in (("native", native), ("component", components)):
+                    for category in categories:
+                        stats = controls.setdefault(category, {"native": 0, "component": 0})
+                        stats[kind] += 1
             for m in IMPORT_RE.finditer(text):
                 named_block, default_sym, spec = m.group(1), m.group(2), m.group(3)
                 pkg = _pkg_name_from_specifier(spec)
@@ -243,17 +252,21 @@ def _collect_exports_from_file(path: Path, depth: int, visited: Set[Path], out: 
                 _collect_exports_from_file(sub, depth - 1, visited, out, limit)
 
 
-def extract_package_exports(pkg_dir: Path, pkg_json: dict, limit: int = 60) -> List[str]:
-    """Extract exported PascalCase component names from a package's `.d.ts` entry (up to 2 hops)."""
+def extract_package_exports(pkg_dir: Path, pkg_json: dict, limit: int = 60) -> Tuple[List[str], List[str]]:
+    """Exported PascalCase names from a package's `.d.ts` entry (up to 2 hops).
+
+    Returns a short sample for reading and every control-like export for reuse review, since large kits
+    export far more than the sample keeps.
+    """
     entry = _resolve_dts_entry(pkg_dir, pkg_json)
     if not entry:
-        return []
+        return [], []
     found: Set[str] = set()
-    _collect_exports_from_file(entry, depth=2, visited=set(), out=found, limit=limit)
+    _collect_exports_from_file(entry, depth=2, visited=set(), out=found, limit=400)
     # Prioritize recognizable UI primitives first, then alphabetical.
     primitives = sorted(s for s in found if s in UI_PRIMITIVE_NAMES)
     others = sorted(s for s in found if s not in UI_PRIMITIVE_NAMES)
-    return (primitives + others)[:limit]
+    return (primitives + others)[:limit], sorted(s for s in found if component_category(s))
 
 
 def _has_ui_peer_dep(pkg_json: dict) -> bool:
@@ -276,13 +289,15 @@ def discover_ui_libraries(
     deps: Dict[str, str],
     ws_packages: Dict[str, Tuple[Path, dict]],
     workspace_ui_entries: List[dict],
+    control_usage: Optional[Dict[str, Dict[str, int]]] = None,
 ) -> Tuple[List[dict], List[dict]]:
     """Discover all UI component libraries and icon libraries without any hardcoded package whitelist.
 
     Returns ``(ui_libraries, icon_libraries)`` sorted by project priority (rule-mentioned &
     workspace/design-system & high-usage libraries first, underlying base libraries after).
+    Pass ``control_usage`` to also collect per-category native/component usage from the same scan.
     """
-    src_usage = scan_source_imports(base)
+    src_usage = scan_source_imports(base, controls=control_usage)
     rule_pkgs = scan_rule_mentioned_packages(root, base, deps)
     rule_rank = {pkg: idx for idx, pkg in enumerate(rule_pkgs)}
 
@@ -328,7 +343,8 @@ def discover_ui_libraries(
             in_rules or looks_like_ui_name or len(used_primitives) >= 1
             or import_count >= 2 or has_ui_peer
         )
-        exports: List[str] = extract_package_exports(pkg_dir, pkg_json) if (pkg_dir and should_parse_exports) else []
+        exports, control_exports = (extract_package_exports(pkg_dir, pkg_json) if (pkg_dir and should_parse_exports)
+                                    else ([], []))
         export_primitives = [s for s in exports if s in UI_PRIMITIVE_NAMES]
 
         # Qualification (strictly whitelist-free):
@@ -348,7 +364,9 @@ def discover_ui_libraries(
         # Role classification: scoped private/design-system packages vs generic base libraries
         is_base = pkg in {"antd", "ant-design-vue", "element-plus", "naive-ui", "vuetify", "vant", "primevue",
                           "quasar", "@mui/material", "@chakra-ui/react", "@mantine/core",
-                          "@arco-design/web-react", "@arco-design/web-vue", "tdesign-react", "tdesign-vue-next"}
+                          "@arco-design/web-react", "@arco-design/web-vue", "tdesign-react", "tdesign-vue-next",
+                          "antd-mobile", "react-vant", "@nutui/nutui", "@nutui/nutui-react", "@varlet/ui",
+                          "tdesign-mobile-react", "tdesign-mobile-vue", "zarm", "@douyinfe/semi-ui"}
         role = "base-library" if is_base else "design-system"
 
         entry: dict = {
@@ -368,6 +386,8 @@ def discover_ui_libraries(
             entry["usedComponents"] = used_syms[:20]
         if exports:
             entry["exports"] = exports[:40]
+        if control_exports:
+            entry["controlExports"] = control_exports
         ui_by_pkg[pkg] = entry
 
     # Also enrich workspace UI entries with rule/import stats

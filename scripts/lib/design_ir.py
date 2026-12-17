@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize Figma REST nodes into a loss-aware d2c IR.
+"""Normalize Figma REST nodes into a loss-aware design-to-code IR.
 
 The IR intentionally keeps source Figma values alongside normalized web semantics.
 This prevents the code generator/LLM from having to guess layout or visual facts.
@@ -514,6 +514,10 @@ def asset(node: Node) -> Dict[str, Any]:
         "exportSettings": node.get("exportSettings") or [],
         "fills": paints_to_ir(node.get("fills")),
         "geometry": node.get("geometry"),
+        **({"arcData": node.get("arcData")} if node.get("type") == "ELLIPSE" else {}),
+        **({"plainLine": not node.get("strokeDashes") and node.get("strokeCap", "NONE") == "NONE"
+            and (node.get("complexStrokeProperties") or {}).get("strokeType", "BASIC") == "BASIC"}
+           if node.get("type") == "LINE" else {}),
         "fillGeometry": node.get("fillGeometry") or [],
         "strokeGeometry": node.get("strokeGeometry") or [],
         "svgLike": node.get("type") in {"VECTOR", "BOOLEAN_OPERATION", "STAR", "POLYGON", "ELLIPSE"},

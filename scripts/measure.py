@@ -458,7 +458,7 @@ def prepare_figma_task(args, root_dir: Path):
         listing = read_json(design_dir / "graphics.json") if (design_dir / "graphics.json").exists() else {"graphics": []}
         scoped_graphics = [
             {**g, "box": [g["box"][0] - sub_offset_x, g["box"][1] - sub_offset_y, g["box"][2], g["box"][3]]}
-            for g in listing.get("graphics", [])
+            for g in listing.get("graphics", []) + listing.get("cssShapes", [])
             if g.get("nodeId") in subtree_ids and g.get("nodeId") not in masked_subtree_ids
         ]
         graphic_checks = pixels.graphics(ref_aligned, act_aligned, scoped_graphics, scale, background)

@@ -37,7 +37,7 @@
 
 | 常见问题 | D2C 的做法 |
 |---|---|
-| 给了整个 Figma 文件和一份 PRD，AI 不知道该做哪张画板 | 先生成整文件的画板目录，输出《需求 ↔ 节点映射表》，标出重名旧稿和缺失设计，确认后再动手 |
+| 给了整个 Figma 文件和一份 PRD，AI 不知道该做哪张画板 | 先生成整文件的画板目录，输出《需求 ↔ 节点映射表》，标出重名旧稿和缺失设计；PRD 有歧义时先问你，没有歧义就直接开工 |
 | 生成的代码不用项目已有的组件库、CSS 变量，全是新写的 `<div>` | 只读扫描项目，按 L1→L4 四级顺序优先复用已有组件和 Token |
 | AI 看一眼截图就说“已完美还原” | 结论由 `measure.py` 按固定阈值计算，并列出具体哪个节点、哪个属性差多少 |
 | 工具检查太严，换一个工程结构就卡住 | 除了路径与凭据安全，其他检查都**只报告、不阻断**，任何工程都能跑完整个流程 |
@@ -86,6 +86,8 @@ flowchart LR
   - **L2**：组件 + 局部样式覆盖
   - **L3**：借用组件的行为（如弹窗开关、焦点管理），外观自定义
   - **L4**：非控件类容器才用原生元素实现
+- **业务组件拆分与复用检查**：根据 `component-plan.json` 给出的候选区块和重复项，把独立业务区和重复卡片落到子组件文件。编码后 `check_components.py` 只读检查是否拆分、是否有超过 350 行的文件，以及原生表单 / 浮层元素是否有可复用的项目组件（项目一贯用原生写法的类别不提示）。
+- **资源语义命名**：导出的图标和图片按用途命名，不再是 `Frame 12.png`。含义不明的图层标为待确认，由 AI 在 `asset-names.json` 里指定名称；部分导出失败时可以用 `--ids` 只补导这几项。
 - **贴合宿主页面**：容器宽度优先对齐页面中的同级模块和项目已有的响应式规则。测量时会检查宽度和宿主不一致（`HOST_WIDTH_MISMATCH`）以及控件超出面板（`PANEL_OVERFLOW`）。
 - **交付可交互的组件**：输入框可以输入，按钮可以点击，Tab 可以切换，并通过 Props 暴露回调。测量时会扫描并提示“看起来是按钮但其实是死 `<div>`”的控件。
 
@@ -108,64 +110,52 @@ flowchart LR
 
 ### 第 1 步：安装 Skill
 
-```bash
-git clone https://github.com/anxy352/d2c.git
+把下面这句话发给你的 AI 助手（Claude Code、Codex、Cursor 等）：
+
+```text
+下载并安装此 Skill：https://github.com/anxy352/d2c
 ```
 
-> 也可以在 GitHub 页面点 **Code → Download ZIP** 下载，解压后把目录名改成 `d2c`。
+AI 会把 Skill 放到它自己的 Skills 目录。运行依赖（Pillow、Playwright）在首次使用时由 AI 自动执行 `python3 scripts/doctor.py --install` 安装，只装在 Skill 目录内，不改动业务项目。
 
-把目录复制到 AI 助手的 Skills 目录：
-
-```bash
-# Claude Code（对所有项目生效）
-mkdir -p ~/.claude/skills && cp -r d2c ~/.claude/skills/d2c
-
-# Codex CLI（对所有项目生效）
-mkdir -p ~/.codex/skills && cp -r d2c ~/.codex/skills/d2c
-
-# 只对某个项目生效（以 Claude Code 为例）
-mkdir -p <你的项目>/.claude/skills && cp -r d2c <你的项目>/.claude/skills/d2c
-```
-
-### 第 2 步：安装运行依赖（可以跳过）
-
-**不需要手动操作**。第一次使用时，如果缺少依赖，AI 助手会自动在 Skill 目录里运行 `python3 scripts/doctor.py --install` 补齐，然后继续任务。
-
-如果想提前装好：
+<details>
+<summary>手动安装</summary>
 
 ```bash
-cd ~/.claude/skills/d2c
-npm run setup        # 检查并安装缺少的依赖，已安装的会跳过
+git clone --depth 1 https://github.com/anxy352/d2c.git ~/.claude/skills/d2c   # Codex 换成 ~/.codex/skills/d2c
+
+# 可选：提前安装运行依赖（已装的会跳过；本机有 Chrome 时跳过 150MB Chromium 下载）
+cd ~/.claude/skills/d2c && npm run setup
 ```
 
-这个命令会做以下事情，**所有内容都只装在 Skill 目录里，不会改动你的业务项目**：
+只检查不安装运行 `python3 scripts/doctor.py`；强制下载 Playwright Chromium 运行 `python3 scripts/doctor.py --install --force-chromium`。
+</details>
 
-- 创建 `<skill>/.venv` 并安装 Pillow（避免 macOS PEP 668 报错）。之后 `measure.py` 和 `export_assets.py` 会自动使用这个虚拟环境。
-- 在 Skill 目录运行 `npm install` 安装 Playwright。
-- 如果本机已经装了 Google Chrome，就跳过约 150MB 的 Chromium 下载，测量时直接用本机 Chrome。
-
-> **提示**：只想检查不安装，运行 `python3 scripts/doctor.py`。即使有本机 Chrome 也想下载 Playwright Chromium，运行 `python3 scripts/doctor.py --install --force-chromium`。
-
-### 第 3 步：配置 Figma 只读令牌
+### 第 2 步：配置 Figma 只读令牌
 
 1. 打开 Figma → 左上角头像 → **Settings → Security → Personal access tokens** → **Generate new token**。
 2. 权限只勾选 **File content: Read-only**，复制生成的 `figd_...` 令牌。
-3. 在**启动 AI 助手的终端**里设置环境变量 `FIGMA_ACCESS_TOKEN`。
+3. 保存令牌。脚本按 `FIGMA_ACCESS_TOKEN` → `FIGMA_TOKEN` → 系统钥匙串的顺序读取。
 
 > [!WARNING]
 > 不要把令牌粘贴到聊天窗口里，也不要写进项目文件。
 
-**方式 A：macOS 钥匙串（推荐，令牌不会以明文保存在磁盘上）**
+**方式 A：一条命令存入系统钥匙串（推荐，不用重启会话）**
+
+在**你自己的终端**里运行（支持 `!` 前缀的 AI 助手也可以在对话框里运行），按提示粘贴令牌，输入时不显示：
 
 ```bash
-# 存入钥匙串（执行后按提示粘贴令牌，输入时不显示）
-security add-generic-password -a "$USER" -s figma-access-token -w
-
-# 让每个新终端自动读取
-echo 'export FIGMA_ACCESS_TOKEN="$(security find-generic-password -a "$USER" -s figma-access-token -w 2>/dev/null)"' >> ~/.zshenv
+cd ~/.claude/skills/d2c
+python3 scripts/doctor.py --set-token      # 或：npm run set-token
 ```
 
-**方式 B：普通环境变量（macOS / Linux）**
+- 默认会调用 Figma `GET /v1/me` 校验令牌，通过后才保存，并显示对应的 Figma 账号名。离线环境可以加 `--no-verify` 跳过校验。
+- 令牌保存在 macOS 钥匙串（Linux 为 `secret-tool` / Secret Service），不会写成明文文件。保存后脚本马上就能读到，**不用 export，也不用重启终端或 AI 助手会话**。
+- 更换令牌：重新运行 `--set-token`。删除令牌：`python3 scripts/doctor.py --clear-token`。查看令牌来源：`python3 scripts/doctor.py`（不显示令牌值）。
+- 第一次读取时如果 macOS 弹出钥匙串授权，选择「始终允许」。
+- 兼容旧方式：之前用 `security add-generic-password -a "$USER" -s figma-access-token -w` 存过令牌的，不用重新配置；`~/.zshenv` 里读取钥匙串的那行 export 可以保留，也可以删掉。
+
+**方式 B：普通环境变量（无钥匙串的 Linux、CI）**
 
 ```bash
 export FIGMA_ACCESS_TOKEN="figd_你的只读令牌"
@@ -177,9 +167,9 @@ export FIGMA_ACCESS_TOKEN="figd_你的只读令牌"
 [Environment]::SetEnvironmentVariable("FIGMA_ACCESS_TOKEN", "figd_你的只读令牌", "User")
 ```
 
-设置完成后，需要**重新打开终端和 AI 助手会话**才会生效。
+环境变量的优先级高于钥匙串。用方式 B、C 设置后，需要**重新打开终端和 AI 助手会话**才会生效。
 
-### 第 4 步：不用令牌，1 分钟验证环境
+### 第 3 步：不用令牌，1 分钟验证环境
 
 用内置的优惠券卡片示例，确认本机环境和测量流程能正常工作：
 
@@ -242,15 +232,7 @@ python3 "$SKILL/scripts/measure.py" \
 </details>
 
 <details>
-<summary><b>场景 4：Monorepo 子包</b></summary>
-
-> 在 `apps/web` 子包里按这个设计稿实现商品筛选栏，优先复用项目里已装的组件库和 CSS 变量：
-> https://www.figma.com/design/xxxx/Shop?node-id=12-345
-
-</details>
-
-<details>
-<summary><b>场景 5：检查已有页面的还原度并修复</b></summary>
+<summary><b>场景 4：检查已有页面的还原度并修复</b></summary>
 
 > 本地服务已经跑在 `http://localhost:5173/checkout` 了，请对照这个 Figma 链接测量当前页面的还原度，列出差异并修到达标：
 > https://www.figma.com/design/xxxx/Shop?node-id=45-678
@@ -258,7 +240,7 @@ python3 "$SKILL/scripts/measure.py" \
 </details>
 
 <details>
-<summary><b>场景 6：只读分析（不改代码）</b></summary>
+<summary><b>场景 5：只读分析（不改代码）</b></summary>
 
 > 只读分析，不要改项目代码：对照这段需求列表，检查这个 Figma 文件里哪些状态已经有设计稿、哪些缺失，并导出目标画板的颜色和字号清单：
 > https://www.figma.com/design/xxxx/DesignSystem
@@ -273,12 +255,12 @@ python3 "$SKILL/scripts/measure.py" \
 
 | 步骤 | 做什么 | 用到的脚本 / 规则 |
 |---|---|---|
-| **1. 确定范围** | 单张画板直接进入第 2 步。PRD + 大文件或超长画板时，先生成画板目录，输出《需求 ↔ 节点映射与拆分表》，确认后登记任务并批量预拉取 | `figma_index.py`、`tasks.py`、[requirement-mapping.md](references/requirement-mapping.md) |
-| **2. 读设计、看项目** | 生成设计数据（大纲、参考骨架、色板、2x 参考图）；只读识别项目框架、组件库、本地组件及其 Props、CSS 变量和布局规则 | `figma_fetch.py`、`detect_project.py` |
-| **3. 选组件、导资源** | 先列出每个控件的 L1→L4 选型表；导出 SVG / PNG（相同文件自动去重），生成 `asset_manifest.txt` | `export_assets.py`、[component-selection.md](references/component-selection.md) |
+| **1. 确定范围** | 带 PRD 时先读完需求并检查歧义，有歧义先问你，没有就直接继续。单张画板进入第 2 步；PRD + 大文件或超长画板时，先生成画板目录，输出《需求 ↔ 节点映射与拆分表》，再登记任务并批量预拉取 | `figma_index.py`、`tasks.py`、[requirement-mapping.md](references/requirement-mapping.md) |
+| **2. 读设计、看项目** | 生成设计数据（大纲、参考骨架、色板、业务区块候选、2x 参考图）；只读识别项目框架、组件库、本地组件及其 Props、CSS 变量和布局规则 | `figma_fetch.py`、`detect_project.py` |
+| **3. 选组件、导资源** | 先划分业务组件，再列出每个控件的 L1→L4 选型表；给含义不明的图层写好 `asset-names.json`，再导出 SVG / PNG（相同文件自动去重），生成 `asset_manifest.txt` | `export_assets.py`、[component-selection.md](references/component-selection.md)、[icon-and-assets.md](references/icon-and-assets.md) |
 | **4. 写代码** | 按 `skeleton.html` 确定结构和层级，按项目规则做自适应布局；交付可交互组件，给关键元素加 `data-figma-node="<节点ID>"` | [layout-rules.md](references/layout-rules.md)、[css-mapping.md](references/css-mapping.md)、[interaction-and-state.md](references/interaction-and-state.md) |
-| **5. 浏览器测量** | 在 DPR 2 下截图，读取计算样式，输出结论、差异区块排名、逐属性差异和 `compare.png` | `measure.py` |
-| **6. 修复与交付** | 按“上方位移 → 尺寸 → 颜色/字重/圆角 → 图标”的顺序修复，**最多 3 轮**；多任务用 `tasks.py summary` 汇总；按需清除 `data-figma-node` 标记 | `measure.py`、`tasks.py`、`clean_markers.py`、[repair-round.md](references/repair-round.md) |
+| **5. 浏览器测量** | 先用 `check_components.py` 检查组件拆分和复用；再在 DPR 2 下截图，读取计算样式，输出结论、差异区块排名、逐属性差异和 `compare.png` | `check_components.py`、`measure.py` |
+| **6. 修复与交付** | 按“上方位移 → 尺寸 → 颜色/字重/圆角 → 图标”的顺序修复，**最多 3 轮**；多任务用 `tasks.py summary` 汇总；报告附上需求覆盖（每条需求的实现位置和验证方式）与自行假设；按需清除 `data-figma-node` 标记 | `measure.py`、`tasks.py`、`clean_markers.py`、[repair-round.md](references/repair-round.md) |
 
 ### 产物目录 `.d2c/`
 
@@ -298,7 +280,9 @@ python3 "$SKILL/scripts/measure.py" \
     ├── outline.txt            #   ★ 先读这个：每个节点一行，含位置、CSS、图片裁切、富文本分段
     ├── skeleton.html          #   ★ 参考骨架：完整结构、精确尺寸和 data-figma-node 标记
     ├── palette.json           #   颜色、字体、圆角、间距、阴影的使用频次（用来对齐项目 Token）
-    ├── graphics.json          #   需要导出为文件的图标、插画和位图
+    ├── component-plan.json    #   候选业务区块、重复项节点组和拆分建议
+    ├── graphics.json          #   需要导出为文件的图标、插画和位图，含建议文件名和待确认标记
+    ├── asset-names.json       #   可选：AI 为含义不明的图层指定的资源名（节点 ID → 文件名）
     ├── assets.json            #   export_assets.py 的导出结果
     ├── asset_manifest.txt     #   本地文件 ↔ 设计节点对照表
     ├── design.json            #   完整设计数据
@@ -356,6 +340,7 @@ python3 "$SKILL/scripts/measure.py" \
 | [`figma_fetch.py`](#figma_fetchpy--读取单个节点的设计数据) | 读取单个节点的设计数据 |
 | [`detect_project.py`](#detect_projectpy--识别项目技术栈组件与-token) | 识别项目技术栈、组件与 Token |
 | [`export_assets.py`](#export_assetspy--导出图标与图片) | 导出图标与图片 |
+| [`check_components.py`](#check_componentspy--组件拆分与复用检查) | 组件拆分与复用检查 |
 | [`measure.py`](#measurepy--浏览器截图与逐属性验收) | 浏览器截图与逐属性验收 |
 | [`tasks.py`](#taskspy--多任务拆分预拉取与汇总) | 多任务拆分、预拉取与汇总 |
 | [`clean_markers.py`](#clean_markerspy--清除节点标记) | 清除 `data-figma-node` 标记 |
@@ -410,7 +395,26 @@ python3 "$SKILL/scripts/detect_project.py" . --package apps/web # Monorepo 子�
 python3 "$SKILL/scripts/export_assets.py" --design .d2c/<fileKey>_<nodeId> --out src/assets/figma
 ```
 
-参数：`--ids 1:40,1:41`（只导出指定节点）、`--no-fills`（跳过照片等位图）。导出后会生成 `asset_manifest.txt`，并把本地路径写回 `skeleton.html`。
+参数：`--ids 1:40,1:41`（只导出或补导指定节点，其余已导出的映射保留）、`--no-fills`（跳过照片等位图）。导出后会生成 `asset_manifest.txt`，并把本地路径写回 `skeleton.html`。
+
+- **资源命名**：文件名默认取 `graphics.json` 里的建议名。含义不明、同名不同用途的图层标有 `needsNameReview`，导出前在设计目录里写好 `asset-names.json` 指定名称，如 `{"152:10978": "icon-search", "152:11046": "gallery-main"}`。
+- **退出码**：`0` 全部完成；`1` 为 `PARTIAL`，按输出里的 `failed` 和 `nameReview` 处理后用 `--ids` 补导；`2` 为命令错误。
+
+### `check_components.py` — 组件拆分与复用检查
+
+编码后、测量前运行，只读、不修改文件，结果不影响浏览器测量结论。从页面入口出发，沿实际渲染的本地组件逐层检查：
+
+```bash
+python3 "$SKILL/scripts/check_components.py" --design .d2c/<fileKey>_<nodeId> --entry src/pages/ProductPage.vue
+```
+
+| 提示 | 含义 |
+|---|---|
+| `COMPONENT_SPLIT_REVIEW` | `component-plan.json` 建议拆分，但页面没有子组件，或多个业务区块写在同一个文件里 |
+| `COMPONENT_SIZE_REVIEW` | 有超过 350 行的文件（列在 `longFiles`） |
+| `COMPONENT_REUSE_REVIEW` | 原生表单或浮层元素（按操作、输入、选择、勾选、开关、日期、上传、标签页、弹层等归类）有可复用的项目组件。`reuseCandidates` 按项目库 → 本地组件 → 底层库的顺序列出候选，`nativeLocations` 给出源码位置。项目一贯用原生写法的类别不提示 |
+
+按[拆分复核](references/component-selection.md#拆分复核)和[复用复核](references/component-selection.md#复用复核)处理：能复用就改用项目组件，保留原生时说明依据。需要先运行过 `detect_project.py`。
 
 ### `measure.py` — 浏览器截图与逐属性验收
 
@@ -461,6 +465,7 @@ python3 "$SKILL/scripts/measure.py" \
 | 参数 | 说明 |
 |---|---|
 | `--channel chrome` / `--executable <path>` | 使用本机 Chrome 或指定的浏览器程序（没有 Playwright Chromium 时会自动改用本机 Chrome） |
+| `--playwright <path>` | Playwright 包无法自动找到时，指定它的路径 |
 | `--json` | 在终端输出完整的 `report.json` |
 
 ### `tasks.py` — 多任务拆分、预拉取与汇总
@@ -502,6 +507,8 @@ python3 "$SKILL/scripts/doctor.py"                          # 只检查（全部
 python3 "$SKILL/scripts/doctor.py" --install                # 安装缺少的依赖（等同于 npm run setup）
 python3 "$SKILL/scripts/doctor.py" --install --force-chromium
 python3 "$SKILL/scripts/doctor.py" --json
+python3 "$SKILL/scripts/doctor.py" --set-token            # 把 Figma 令牌存入系统钥匙串（隐藏输入，需要交互终端）
+python3 "$SKILL/scripts/doctor.py" --clear-token          # 删除钥匙串里保存的令牌
 ```
 
 ### 内置还原规则（`references/`）
@@ -526,7 +533,9 @@ AI 助手执行到对应步骤时会读取这些文档：
 
 | 错误码 / 现象 | 原因 | 解决办法 |
 |---|---|---|
-| `FIGMA_TOKEN_MISSING` | 没有读取到 `FIGMA_ACCESS_TOKEN` | 在启动 AI 助手的终端里设置环境变量，然后**重启助手会话** |
+| `FIGMA_TOKEN_MISSING` | 环境变量和系统钥匙串里都没有读到令牌 | 在你自己的终端运行 `python3 scripts/doctor.py --set-token`（不用重启）；或设置 `FIGMA_ACCESS_TOKEN` 后**重启助手会话** |
+| `TOKEN_STORE_UNAVAILABLE` / `TOKEN_STORE_FAILED` | 本机没有可用的系统钥匙串，或保存时被拒绝 | 改用环境变量（方式 B / C）；macOS 弹出钥匙串授权时选择允许 |
+| `TOKEN_INVALID` | `--set-token` 时粘贴的内容不像 Figma 个人令牌 | 重新复制完整的 `figd_...` 令牌后再运行 |
 | `FIGMA_FORBIDDEN` | 令牌失效、没有 File content 读取权限，或账号无权访问该文件 | 检查令牌是否过期，以及这个 Figma 账号能否在浏览器里打开该链接 |
 | `FIGMA_TARGET_MISSING` / `FIGMA_NOT_FOUND` | 链接没有 `node-id`，或节点已被删除 | 只有整文件链接时，先运行 `figma_index.py` 找到画板的 `nodeId` |
 | `FIGMA_RATE_LIMITED` | 自动重试后仍然触发 Figma API 限流 | 等 1 分钟再重跑；已拉取的数据缓存在 `.d2c/cache/`，不会重复请求 |
@@ -536,6 +545,8 @@ AI 助手执行到对应步骤时会读取这些文档：
 | `ACTION_TARGET_NOT_FOUND` / `ACTION_TARGET_AMBIGUOUS` | `--click` / `--hover` / `--fill` 指定的元素没有出现，或匹配到多个 | 检查交互的先后顺序和选择器是否唯一 |
 | `STORAGE_STATE_NOT_FOUND` / `STORAGE_STATE_INVALID` | 登录状态文件不存在或格式不对 | 重新运行 `npx playwright open <url> --save-storage=.d2c/auth.json` |
 | `UNSAFE_PATH` / `PROTECTED_PATH` | 写入路径在项目外，或属于受保护的位置 | 换成项目内的普通目录 |
+| `INVALID_ASSET_NAMES` / `INVALID_ASSET_IDS` | `asset-names.json` 不是“节点 ID → 文件名”的 JSON，或 `--ids` 包含不在 `graphics.json` 里的节点 | 修正文件内容或节点 ID 后重新导出 |
+| `ENTRY_NOT_FOUND` | `check_components.py` 的 `--entry` 指向的页面文件不存在 | 传入页面入口的 Vue / React 源文件路径 |
 | `QA_REFERENCE_TRANSPARENT` | 参考图背景透明，默认按白色比对，深色页面可能误报差异 | 用 `--ref-bg "#rrggbb"` 指定页面的实际底色 |
 | 页面被新手引导、协议、活动弹窗挡住 | 页面打开时会弹出前置弹窗 | 用 `--dismiss "<selector>"` 自动关闭 |
 | 数值达标但结论为 `RESTORED_WITH_GAPS`，提示 `design fonts not available` | 设计稿用的字体（如 `Inter`、`SF Pro Text`）没有安装，浏览器用了其他字体 | 在项目里引入对应的 Web 字体；如果字体差异可以接受，也可以按现状交付 |
@@ -544,7 +555,7 @@ AI 助手执行到对应步骤时会读取这些文档：
 
 ## 数据安全与边界
 
-- **令牌不落盘**：`FIGMA_ACCESS_TOKEN` 只从环境变量读取，通过 `X-Figma-Token` 请求头发送，不会写进 URL、缓存、日志或报告。输出中出现的 `figd_*` 都会被替换成 `***`。
+- **令牌不以明文保存**：令牌只从环境变量（`FIGMA_ACCESS_TOKEN` / `FIGMA_TOKEN`）或系统钥匙串读取；存入钥匙串时通过 stdin 传递，不会出现在命令行参数里。令牌通过 `X-Figma-Token` 请求头发送，不会写进 URL、缓存、日志或报告。输出中出现的当前令牌值和 `figd_*` 都会被替换成 `***`。
 - **写入限制在项目内**：所有写入都会检查路径必须在目标项目根目录之内。不允许 `..` 跳出目录，也不允许通过符号链接写到项目外（`UNSAFE_PATH`）；不允许写入 `.git`、`node_modules`、`.env*` 和私钥证书类文件（`PROTECTED_PATH`）。
 - **不修改项目依赖**：运行依赖只装在 Skill 目录里（`.venv`、`node_modules`），不会在你的项目里执行 `npm install`。AI 助手需要新增项目依赖、改全局样式或主题配置时，会先询问你。
 - **网络访问范围**：只有 `figma_index.py`、`figma_fetch.py`、`export_assets.py`、`tasks.py prefetch` 会访问 `api.figma.com` 及其图片资源地址；`measure.py` 只访问你指定的 `--url`。

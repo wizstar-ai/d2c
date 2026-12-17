@@ -169,10 +169,11 @@ class DecorativeClusterTests(unittest.TestCase):
                 ["--design", str(ddir), "--out", "src/assets/demo", "--project", str(root)],
                 client=FakeClient(),
             )
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 1)  # Generated composite still needs a semantic name.
+            self.assertEqual(json.loads((ddir / "assets.json").read_text())["nameReview"], ["10:1__decor0"])
             out_files = sorted(p.name for p in (root / "src/assets/demo").glob("*.png"))
             self.assertEqual(len(out_files), 1)
-            self.assertTrue(out_files[0].startswith("decor-cluster-1-10-1-decor0"))
+            self.assertEqual(out_files, ["activity-card-decoration.png"])
 
             manifest_txt = (ddir / "asset_manifest.txt").read_text(encoding="utf-8")
             self.assertIn("decor-cluster", manifest_txt)
@@ -181,6 +182,20 @@ class DecorativeClusterTests(unittest.TestCase):
             skel_html = (ddir / "skeleton.html").read_text(encoding="utf-8")
             self.assertIn('data-figma-node="10:1__decor0"', skel_html)
             self.assertIn(out_files[0], skel_html)
+
+            # User-identified standalone content should not silently disappear into a composite.
+            members = clusters[0]["memberIds"]
+            names = {nid: "item-" + str(i) + "-detail" for i, nid in enumerate(members)}
+            (ddir / "asset-names.json").write_text(json.dumps(names))
+            export_assets.main(["--design", str(ddir), "--out", "src/assets/individual",
+                                "--project", str(root)], client=FakeClient())
+            output = json.loads((ddir / "assets.json").read_text())["assets"]
+            self.assertEqual({a["nodeId"] for a in output}, set(members))
+            html = (ddir / "skeleton.html").read_text()
+            for item in output:
+                self.assertIn(item["file"], html)
+                self.assertTrue((root / item["file"]).exists())
+            self.assertNotIn('data-figma-node="10:1__decor0"', html)
 
     def test_export_assets_reuses_existing_files_across_runs(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -4,10 +4,12 @@
 
 ## 1. 决策顺序
 
+普通矩形、色块、圆角与可精确表达的渐变沿用骨架样式。`graphics.json` 的 `cssShapes` 是可直接绘制的完整实心椭圆、简单水平线，按设计尺寸和颜色实现圆角或单边框，并保留 `data-figma-node` 做局部像素核对。色块上的选中标记单独选型。
+
 对 `graphics.json` 里的**每一个**图形根节点：
 
 1. 项目已装图标库（`detect_project.py` 会列出，如 `@ant-design/icons`、`lucide-react`、`@element-plus/icons-vue`）有**准确**对应，且形状、线宽、填充、方向都一致 → 用库组件。
-2. 否则 → 用 `export_assets.py` 导出 Figma 原件，通过 `<img>`、背景图或项目已有的 SVG 引入方式接入。
+2. 其余用 `export_assets.py` 导出 Figma 原件，通过 `<img>`、背景图或项目已有的 SVG 引入方式接入。仅当单色矢量图标随状态或主题换色时，可用原始 SVG 作为 CSS mask 配合 `currentColor`。单色本身不能证明路径可用 CSS 重绘。
 3. 禁止手绘：不手写 SVG path、不用 CSS 伪元素/边框/字符拼图标、不用“看着差不多”的库图标代替。
 
 名称相同不等于图形相同；拿不准时导出原件。
@@ -21,13 +23,33 @@
 
 ## 3. 导出
 
+导出前检查 `graphics.json` 的 `graphics`、`bitmapFills` 和 `decorativeClusters`。脚本优先取主组件、图层和唯一有意义的子图层名，如 `Icon/Search` → `icon-search.svg`、`Badge > Visa` → `badge-visa.svg`。父级与类型拼出的名字只是线索。导出前骨架中的 `data-asset-node` 只标识槽位，不能当作文件路径。
+
+对 `needsNameReview: true`、旧缓存缺少命名信息和同名不同图的情况，对照节点坐标、周围控件、`reference.png` 和图形内容确认实际用途。在**设计目录**写 `asset-names.json`，仅列需指定的条目。用原始 `nodeId`，合图用 `clusterId`。值为短小的 kebab-case 文件主名，不含扩展名、路径、哈希或节点编号。
+
+```json
+{
+  "152:10978": "icon-search",
+  "152:11098": "icon-swatch-check",
+  "152:11213": "product-polo-contrast-trim",
+  "1:20__decor0": "hero-winter-decoration"
+}
+```
+
+先确定代码中想表达的用途，再把相同语义用于文件名。只在父级区块后拼 `icon-1`、`image-2` 仍需辨认。若候选合图实际是可单独切换的照片，把**每个成员**的语义名写入映射并省略 `clusterId`，脚本会保留各自文件。普通装饰合图仍用 `clusterId` 命名。
+
+同一图形跨位置复用时取共用名，形态不同要体现方向、填充或选中态（如 `rating-star-half`）。相同名字的不同文件自动用 `-2` 等短序号避让，优先用有意义的变体名。
+
 ```bash
 python scripts/export_assets.py --design .d2c/<fileKey>_<nodeId> --out src/assets/<页面名>
 ```
 
 - 以整颗图形根为单位导出，其中嵌套的子实例属于它所在的图形，不再单独导出。
 - 纯矢量导出 SVG；含位图内容导出 PNG。
-- 输出按字节去重，生成 `assets.json` 与**精简可读的 `.d2c/<dir>/asset_manifest.txt` 接线表**（每行一个导出文件及其对应的 `#nodeId`、尺寸和图层名，同时自动回填 `skeleton.html` 中的 `<img src="...">`）。写代码前先读 `asset_manifest.txt`，逐项引用，不要手工改名或复制。
+- 按字节、SVG 内部 ID 归一化和等比形状去重后，每组优先采用指定名称。节点 ID 与原图层名留在 `assets.json` 和 `asset_manifest.txt` 中。源码、样式和 Mock 统一使用清单与 `skeleton.html` 回填的最终路径。
+- `--ids` 只接受 `graphics.json` 中的图形节点 ID。`--ids` 和 `--no-fills` 会合并已有清单，再同步更新 `asset_manifest.txt` 与 `skeleton.html`。补导失败的节点保留旧路径并记录失败，成功补导后才清除失败记录。全量导出按当前设计重建清单。
+- 检查退出码和合并后的 `status`。0 表示 `OK`，1 表示 `PARTIAL`，2 表示命令错误。`PARTIAL` 时检查 `failed` 和 `nameReview`，不能把保留的旧路径当作本次成功结果。`nameReview` 按文件列出待核对的代表节点，文本清单标记 `[REVIEW NAME]`。
+- 目标目录中已有的同图沿用原路径。纠正旧名时先确认引用范围，在空的页面资源目录按更正后的映射导出并同步所有授权引用。不要只改磁盘文件名或删除共享资源。无法辨认时报告具体节点及原因。
 - **接口 Mock 绝不等于图片用 Emoji 占位**：当用户要求“接口数据先 mock”时，Mock 数据中的封面图、商品/内容缩略图、头像、卡片纹理底图、主视觉装饰图字段**必须 `import` 引用 `asset_manifest.txt` 里导出的真实 PNG/SVG 文件**；**严禁**用 Emoji（`🚗`、`⭐`、`🖼️`）、空字符串或灰白空框代替已导出的设计稿图片。
 - 导出文件不要压缩、转码、重采样或改写 SVG 内容。
 

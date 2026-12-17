@@ -291,6 +291,12 @@ def graphics(reference, target, items: List[dict], scale: float, background=(255
         ref, got = reference.crop(box), target.crop(box)
         values = metrics(ref, got)
         values["inkChangedRatio"] = ink_change(ref, got, background)
+        # A missing mark can leave only the card's solid surface. Counting that
+        # surface as ink against the page backdrop would dilute the missing pixels.
+        if values["changedPixelRatio"] and is_blank(got):
+            local = got.getpixel((0, 0))
+            if local[:3] != background[:3]:
+                values["inkChangedRatio"] = max(values["inkChangedRatio"], ink_change(ref, got, local))
         status = "ok" if values["inkChangedRatio"] <= GRAPHIC_INK_CHANGED_MAXIMUM else "differs"
         result.append({"nodeId": item["nodeId"], "name": item.get("name"), "status": status, **values})
     return result

@@ -12,8 +12,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
-from .common import slug
-from .graphics import crop_css, decorative_clusters, graphic_roots, raster_roots
+from .graphics import crop_css, decorative_clusters, graphic_roots
 from .outline import _main_name, _segment_css, declarations
 from .property_diff import interactive_roles_map
 from .style_css import fmt, image_paint_css
@@ -24,8 +23,10 @@ def _cls(node_id: str) -> str:
 
 
 REUSE_HINTS = {
+    "button": "prefer the project's Button variant or local tokens for actions. Use links for navigation.",
+    "input": "prefer the project's controlled Input or TextArea with the design placeholder.",
     "select": "reuse project/UI-library Select, or wrap this exact pill as a custom trigger of Dropdown/Popover (component-selection.md L1-L3)",
-    "tab": "reuse project/UI-library Tabs/Segmented when variants or local tokens can match; else native buttons + selected state (L1-L4)",
+    "tab": "prefer project Tabs/Segmented with local styling and controlled selection.",
 }
 
 
@@ -56,13 +57,14 @@ def render_skeleton(
     asset_map = asset_map or {}
     pre_cropped_ids = pre_cropped_ids or set()
     g_roots = graphic_roots(ir)
-    rasters = raster_roots(ir, g_roots)
     g_internals = {m for r, ms in g_roots.items() for m in ms if m != r}
     clusters = decorative_clusters(ir, g_roots)
     cluster_first_member: Dict[str, dict] = {}
     cluster_skipped: set = set()
     for cl in clusters:
         mids = cl.get("memberIds") or []
+        if any(mid in asset_map for mid in mids) and cl["clusterId"] not in asset_map:
+            continue
         if len(mids) >= 2:
             cluster_first_member[mids[0]] = cl
             cluster_skipped.update(mids[1:])
@@ -138,6 +140,12 @@ def render_skeleton(
                 props.setdefault(k, v)
         return props
 
+    def asset_attr(node_id: str) -> str:
+        """Only the exporter knows the final filename after naming, cropping and deduplication."""
+        if asset_map.get(node_id):
+            return f'src="{html.escape(asset_map[node_id], quote=True)}"'
+        return f'data-asset-node="{html.escape(node_id, quote=True)}"'
+
     def emit(node: dict, parent: Optional[dict], depth: int) -> List[str]:
         nid = node.get("id") or ""
         if node.get("visible") is False or node.get("opacity") == 0 or nid in g_internals or nid in cluster_skipped:
@@ -153,13 +161,12 @@ def render_skeleton(
                 "source": cl["box"],
                 "layout": {"position": "absolute", "constraints": {"horizontal": None}},
             }
-            src_path = asset_map.get(cid) or f"assets/{slug(cname_label)}-{slug(cid)}.png"
             cname = add_style(cid, graphic_css(synth, parent))
             merged_note = ", ".join(cl.get("memberIds") or [])
             return [
                 f"{pad}<!-- DECOR CLUSTER ({len(cl.get('memberIds') or [])} layers merged: {html.escape(merged_note)}) -->",
                 f'{pad}<img class="{cname}" data-figma-node="{html.escape(cid, quote=True)}" '
-                f'src="{html.escape(src_path, quote=True)}" alt="{html.escape(cname_label, quote=True)}" />',
+                f'{asset_attr(cid)} alt="{html.escape(cname_label, quote=True)}" />',
             ]
         name = node.get("name") or ""
         ntype = node.get("type") or "FRAME"
@@ -168,11 +175,9 @@ def render_skeleton(
 
         # 1. Exported graphic root (icon / vector illustration / composite)
         if nid in g_roots:
-            ext = "png" if nid in rasters else "svg"
-            src_path = asset_map.get(nid) or f"assets/{slug(name)}-{slug(nid)}.{ext}"
             cname = add_style(nid, graphic_css(node, parent))
             return [f'{pad}<img class="{cname}" data-figma-node="{esc_id}" '
-                    f'src="{html.escape(src_path, quote=True)}" alt="{esc_name}" />']
+                    f'{asset_attr(nid)} alt="{esc_name}" />']
 
         props = declarations(node, parent)
         if depth == 1:
@@ -213,7 +218,6 @@ def render_skeleton(
                 img_paint.get("imageTransform"), src_box.get("width"), src_box.get("height")
             )
             img_fx = image_paint_css(img_paint)
-            img_src = asset_map.get(nid) or f"assets/{slug(name)}-{slug(nid)}.png"
             if crop:
                 props.setdefault("position", "relative")
                 props.setdefault("overflow", "hidden")
@@ -222,7 +226,7 @@ def render_skeleton(
                 fit = {"FIT": "contain", "STRETCH": "fill"}.get(img_paint.get("scaleMode"), "cover")
                 c_props = {"width": "100%", "height": "100%", "object-fit": fit, "display": "block", **img_fx}
             c_style = "; ".join(f"{k}: {v}" for k, v in c_props.items())
-            img_child_line = f'{pad}  <img src="{html.escape(img_src, quote=True)}" alt="{esc_name}" style="{c_style}" />'
+            img_child_line = f'{pad}  <img {asset_attr(nid)} alt="{esc_name}" style="{c_style}" />'
 
         cname = add_style(nid, props)
         lines: List[str] = []
@@ -243,8 +247,7 @@ def render_skeleton(
             ]
             ph = f' (placeholder={json.dumps(hint_texts[0][:60], ensure_ascii=False)})' if hint_texts else ""
             lines.append(
-                f"{pad}<!-- INTERACTIVE INPUT{ph}: implement with real <input>/<textarea> or UI library Input "
-                f"+ controlled state (value/onChange or v-model), NOT static dead text! -->"
+                f"{pad}<!-- INTERACTIVE INPUT{ph}: bind value/onChange or v-model. Keep the field editable. -->"
             )
 
         child_lines: List[str] = []
@@ -277,10 +280,11 @@ def render_skeleton(
     return "\n".join([
         "<!doctype html>",
         "<!-- Deterministic reference blueprint generated from Figma Design IR (baseline viewport geometry). -->",
-        "<!-- Translate this exact DOM hierarchy, proportions, 2D grids, overlay coordinates, and data-figma-node -->",
-        "<!-- markers into your target React / Vue components; replace INSTANCE blocks with project UI components. -->",
-        "<!-- INTERACTIVE PAGEVIEW RULE: Do NOT deliver static dead <div>/<p> shells! Use real <input>/<textarea>, -->",
-        "<!-- <button>, internal UI state (useState/ref for tabs, selection, dropdowns, inputs), and typed props/mock data. -->",
+        "<!-- Preserve layout, proportions, grids, overlays and data-figma-node. Tags are layout hints only. -->",
+        "<!-- Map all controls, including plain frames and text, to project.json localComponents and uiLibraries. -->",
+        "<!-- Use component-plan.json to split independent sections and repeated items into separate files. -->",
+        "<!-- INTERACTIVE PAGEVIEW RULE: Reuse project controls first (component-selection.md L1-L3). Explain L4 fallbacks. -->",
+        "<!-- Wire up events, useState/ref for tabs, selection, dropdowns and inputs, and typed props/mock data. -->",
         "<!-- RESPONSIVE RULE: For full-page layouts (not modals/popovers), translate the root frame's fixed width -->",
         "<!-- to `width: 100%; min-width: 0` (following project shell) and full-row equal-width card grids to -->",
         "<!-- `repeat(N, minmax(0, 1fr))` so the page adapts across 1280 / 1440 / 1920 while staying pixel-exact at source viewport. -->",

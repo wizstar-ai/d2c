@@ -14,7 +14,7 @@ description: Implement Figma designs in an existing React or Vue 3 project — c
 1. **自动安装运行时依赖（无需打断用户手动敲命令）**：首次运行或遇到 `PILLOW_MISSING` / `PLAYWRIGHT_MISSING` / `BROWSER_LAUNCH_FAILED` 时，**直接由你（Agent）自动执行** `python3 <skill>/scripts/doctor.py --install`（仅在 `<skill>` 目录内创建 `.venv` 装 Pillow 并执行 `npm install`，绝不修改目标业务项目；本机已有 Chrome 时自动跳过 150MB Chromium 下载），完成后自动续跑当前步骤。
    - `measure.py` 与 `export_assets.py` 会自动检测并无缝切换到 `<skill>/.venv`，日常直接 `python3 <skill>/scripts/...` 即可。
    - 用户也可在 `<skill>` 目录手动运行 `npm run setup`（一键体检并自动补齐缺失项；仅只读体检可跑 `python3 <skill>/scripts/doctor.py`）。
-2. **Figma 访问令牌**：唯一需要用户自行配置一次的是只读令牌——在 Figma「Settings → Security → Personal access tokens」创建只读令牌，并在终端 `export FIGMA_ACCESS_TOKEN=...`。**不要让用户把令牌粘贴到对话或文件里。**
+2. **Figma 访问令牌**：唯一需要用户自行配置一次的是只读令牌。用户先在 Figma「Settings → Security → Personal access tokens」创建只读令牌，然后**在用户自己的终端**运行 `python3 <skill>/scripts/doctor.py --set-token`：隐藏输入、联网校验后存入系统钥匙串，**无需重启会话**（宿主支持 `!` 前缀时也可在对话框中执行）。也可以 `export FIGMA_ACCESS_TOKEN=...`，但需要重启会话。脚本按 `FIGMA_ACCESS_TOKEN` → `FIGMA_TOKEN` → 系统钥匙串的顺序读取。**`--set-token` 需要交互终端，你（Agent）不要代为执行，也不要让用户把令牌粘贴到对话或文件里。**
 
 缺任何一项时，脚本会返回结构化错误码和 `hint`，按提示处理即可。
 
@@ -24,7 +24,7 @@ description: Implement Figma designs in an existing React or Vue 3 project — c
 
 1. **优先使用宿主原生 Todo 工具**：调用当前环境内置的任务清单工具（如 `TodoWrite`、`update_plan`、`update_steps`、`todo_write` 等）；若当前环境没有任何任务清单工具，则在首条回复中输出 Markdown `- [ ]` 清单并在阶段切换时刷新。
 2. **按任务形态选择初始清单模板**：
-   - **单画板直通任务（5 项）**：`1. 读取设计事实并识别项目环境` → `2. 组件选型与导出图形资源` → `3. 编码实现并添加 data-figma-node` → `4. 启动页面运行 measure.py 测量` → `5. 定向修复（≤3 轮）并输出报告`。
+   - **单画板直通任务（5 项）**：`1. 读取 PRD（如有）、设计事实与项目环境并检查歧义` → `2. 规划业务组件、选型与资源命名` → `3. 分文件实现并核对组件引用与 data-figma-node` → `4. 启动页面运行 measure.py 测量` → `5. 定向修复（≤3 轮）并输出报告`。
    - **PRD + 大文件 / 超长画板分块任务（两阶段动态展开）**：
      - 初始清单：`1. 拉取 Figma 目录并输出需求映射拆分表` → `2. 批量预拉取设计并按波次还原与测量` → `3. 汇总整份需求验收报告`；
      - 第 1 项完成（如有歧义经用户确认）后，**立即动态更新清单**，将拆出的 `T1 <模块名>`、`T2 <模块名>`… 按 `tasks.py` 自动规划的波次（`Wave 1`、`Wave 2`…）展开为待办项，做完测完一波再推进下一波。
@@ -38,7 +38,7 @@ description: Implement Figma designs in an existing React or Vue 3 project — c
 
 先判断输入的画板范围并按需下沉或拆分：
 
-- **单节点直通**：用户已给出明确的单张画板/组件链接（含 `node-id`）且该画板就是本次完整边界 → 直接跳到**第 2 步**。
+- **单节点直通**：用户已给出明确的单张画板/组件链接（含 `node-id`）且该画板就是本次完整边界 → 没有 PRD 时直接跳到**第 2 步**；同时提供了 PRD / 需求描述时，先按下方[需求理解与歧义检查](#需求理解与歧义检查)读完 PRD，无歧义再进入第 2 步。
 - **整页场景画板中的局部模块 / 弹窗下沉（必做）**：若链接指向整页画板（如 `1440×1482` 首页或带整页遮罩的弹窗页），但需求只做其中某个局部业务卡片或弹窗本体，先用 `figma_index.py "<链接>" --depth 3`（或 `figma_fetch.py` 的 `suggestedSubBlocks`）下沉到该内部业务 Frame 的 `node-id`，后续读取、导出与测量均针对该子节点执行。
 - **PRD / 多需求 + 整文件或大 Section 链接，或超长画板分块**：阅读 [requirement-mapping.md](references/requirement-mapping.md)，先运行轻量目录索引：
 
@@ -50,7 +50,7 @@ python <skill>/scripts/figma_index.py "<Figma 文件链接>"
 python <skill>/scripts/figma_index.py "<Figma 链接>?node-id=99-1" --depth 3
 ```
 
-对照需求阅读 `index.txt`，输出**《需求 ↔ Figma 节点映射与拆分表》**（标明已确认节点、重名/新旧稿歧义项、设计缺失项、前置依赖与计划落地目录）。**存在歧义或设计缺失时先请用户确认**；确认后用 `tasks.py set` 将拆分任务单落盘（可选附带 `@<落地目录>` 与 `^<前置任务ID>` 以启用自动波次并行规划，只读对账本，不拦截任何脚本），随后运行 `tasks.py prefetch` **一次性批量并发预拉取**全部待做画板的设计事实与 2x 参考图：
+对照需求阅读 `index.txt`，输出**《需求 ↔ Figma 节点映射与拆分表》**（标明已确认节点、重名/新旧稿歧义项、设计缺失项、前置依赖与计划落地目录），并按下方[需求理解与歧义检查](#需求理解与歧义检查)检查 PRD。**存在歧义或设计缺失时先请用户确认**；确认后用 `tasks.py set` 将拆分任务单落盘（可选附带 `@<落地目录>` 与 `^<前置任务ID>` 以启用自动波次并行规划，只读对账本，不拦截任何脚本），随后运行 `tasks.py prefetch` **一次性批量并发预拉取**全部待做画板的设计事实与 2x 参考图：
 
 ```bash
 python <skill>/scripts/tasks.py set --url "<Figma 文件链接>" \
@@ -69,6 +69,21 @@ python <skill>/scripts/tasks.py prefetch
 
 > **断点续跑**：如果用户要求“继续上次的多页面还原”，先运行 `python <skill>/scripts/tasks.py summary` 查看各子任务的实测状态、`readyWave` 与 `nextTask`，直接从当前未完成波次续接。
 
+#### 需求理解与歧义检查
+
+用户提供了 PRD / 需求描述时必做（单节点与多节点都适用）。PRD 是链接或文件时先打开读完，不能只看画板。
+
+1. **提取需求**：本期范围与明确不做的条目、交互与跳转、校验与业务规则、数据字段与来源、默认态之外的状态（空状态、异常态、弹窗）。在已有页面上改动时，同时阅读目标页面入口、路由、状态与接口调用代码。
+2. **判断歧义**，出现任一项即停下来问用户，确认前不改业务代码：
+   - 画板有歧义（同名稿、新旧稿）、设计缺失，或画板很多而用户没指明做哪几张；
+   - PRD 与设计稿冲突：文案、字段、流程步骤或状态数量不一致；
+   - 关键交互或业务规则未定义或可有多种理解，且会影响实现（点击去向、提交结果、校验规则、权限）；
+   - 数据来源不明（真实接口还是 mock、字段从哪来），且会影响组件结构或 Props；
+   - 需求与目标页面现有逻辑冲突，需要决定替换还是保留。
+3. **提问方式**：只列需要用户拍板的问题，每个问题给出推荐选项；同时附上已经做出的自行假设，便于用户一并纠正。
+4. **无歧义时直接推进**：输出简短《需求理解》（本期范围 + 自行假设）后继续执行，不等待用户回复。
+5. **不算歧义、自行决定的事项**：项目里有先例的组件选型、资源命名、间距与颜色到 token 的对应、设计稿已能确定的视觉细节。写进自行假设即可，不为这些停下。
+
 ### 2. 读设计与看项目
 
 读取当前子任务的目标节点并识别项目环境（`detect_project.py` 每个项目跑一次即可）：
@@ -83,9 +98,10 @@ python <skill>/scripts/detect_project.py            # monorepo 子包加: --pack
 | 文件 | 用途 |
 |---|---|
 | `outline.txt` | **先读这个**。每个节点一行（自由画布已按视觉从上到下、从左到右重排）：文字、相对根节点的 box、推断的 Flex / 2D Grid / 叠层 `position: absolute` CSS 声明、图片 `crop` 裁切偏移、富文本混排 `segments` |
+| `component-plan.json` | 单画板和批量预取都会给出候选业务区块、重复项节点组和拆分建议。结合视觉分区及交互判断，补上散落在平铺画布里的业务模块 |
 | `skeleton.html` | **确定性结构与尺寸参考蓝图**。完整包含视觉 DOM 顺序、主栏精确宽度、二维 `grid-template-columns`、浮层相对坐标、资源路径与 100% `data-figma-node` 标记；**无视觉能力或中小参数模型应直接以它为结构底稿**转译为 React / Vue 组件 |
 | `palette.json` | 设计用到的颜色、文字样式、圆角、间距、阴影（按频次排序），用于对齐项目已有 token / CSS 变量 |
-| `graphics.json` | 需整体导出为文件的图形（图标、插画、复合装饰层）及位图填充；大半径环境光晕已自动排除在 SVG 切片外改走 CSS `filter: blur(...)` |
+| `graphics.json` | 图标、插画、装饰合图与位图填充，含文件名建议 `suggestedName` 与待辨认标记 `needsNameReview`。大半径光晕走 CSS `filter: blur(...)` |
 | `reference.png` | 2x 参考图，测量的比对目标 |
 | `design.json` | 完整设计 IR；outline 不够时再查 |
 
@@ -93,28 +109,30 @@ python <skill>/scripts/detect_project.py            # monorepo 子包加: --pack
 
 ### 3. 选型与导出资源
 
-- **组件选型（编码前硬检查点，严禁整页直接跳到 L4 原生）**：
-  1. 读取 `detect_project.py` **无白名单**探测出的全部 `uiLibraries`（已自动综合源码真实 `import` 频次、`node_modules/<pkg>` `.d.ts` 导出列表与 `AGENTS.md`/`CLAUDE.md` 声明按优先级排好序：项目自有 `design-system` / `workspace-wrapper` 置顶，`base-library` 如 `antd` 靠后，并直接列出每个库的 `exports` 和 `usedComponents`）以及 `localComponents`。
-  2. 对照 `outline.txt` 中每个 `INSTANCE`（`main="<主组件集名>"`）和交互壳（`Drawer` / `Modal` / `Button` / `Switch` / `InputNumber` / `Select` / `Badge` / `Alert` / `Tabs` / `Tooltip`），**写代码前必须先列出逐控件的 L1→L4 选型映射表**（`控件/壳体 -> 目标库组件 -> L1/L2/L3/L4 -> 降级原因`），按 [component-selection.md](references/component-selection.md) 逐级回退，禁止以“外观定制”为由一次性整页走 L4 原生。
-  3. **明确分工**：`skeleton.html` 仅用于锚定**布局结构、分栏尺寸、层叠顺序与 `data-figma-node`**，**绝不照抄它的原生 `<div>/<button>` 去替代项目组件库**。
+- **组件选型（编码前硬检查点）**
+  1. 读取 `.d2c/project.json` 的 `uiLibraries` 和 `localComponents`。从项目指定库、已有封装和已安装的基础库中查找控件，优先参考 `usedComponents` 在兄弟页面的用法，结合 `exports`、`controlExports`（全部控件类导出）和当前安装版本的类型声明确认 API。
+  2. **先确认复用，再划分业务组件**。单画板也要读 `component-plan.json`，按 [业务组件拆分](references/component-selection.md#业务组件拆分) 列出「职责 → 复用或新建的文件 → 输入、事件与状态归属」。综合页面的独立业务区、可复用卡片和有独立状态的模块必须落到实际子组件文件。简单原子组件可保留单文件。
+  3. **写代码前列出逐控件选型表**（`控件/壳体 → 项目组件及变体 → L1/L2/L3/L4 → 降级原因`）。对照 `outline.txt`、参考图与交互语义，既查 `INSTANCE` 的主组件，也查普通 Frame / Text 组成的按钮、输入框、选择类控件、开关、数量调节和浮层等。按 [component-selection.md](references/component-selection.md) 逐级复用。缺少实例、默认外观有差异或担心单位换算均不足以直接走 L4。
+  4. **明确分工**：`skeleton.html` 仅用于锚定**布局结构、分栏尺寸、层叠顺序与 `data-figma-node`**，**绝不照抄它的原生 `<div>/<button>` 去替代项目组件库**。
 - **布局适配规则确认（编码前硬检查点，详见 [layout-rules.md](references/layout-rules.md)）**：
   1. **优先遵循当前项目规则**：读取宿主页同级兄弟模块或 `detect_project.py` 的 `layoutAdaptation.detectedStrategy`（全屏 `fill` / 居中 `capped` / 分段 `stepped`），默认严格沿用；
   2. **项目无规则且设计稿看不出 Auto Layout 适配规则（`rootAutoLayout: false`）时**：**动笔前必须先向用户确认**采用全屏铺满、居中限宽还是多端响应式（整页链接建议顺手用 `figma_index.py` 确认同文件是否有移动版画板），严禁不问用户就写死 `width: 1440px` 固定画布。
-- 图形：已装图标库里有完全相同的图标则直接复用；否则导出原件（相同字节自动去重，只写一份文件）：
+- **先判断实现方式，再命名导出**。普通色块、实心圆和简单分隔线按骨架 CSS 实现，保留节点标记。已装图标库有完全相同的图标时直接复用。其余按 [图标与图片资源](references/icon-and-assets.md) 核对 `graphics.json`、`outline.txt` 和参考图。对于 `needsNameReview`、同名不同用途或含义不准的项，**由你在首次导出前**写入设计目录的 `asset-names.json`，如 `{"152:10978":"icon-search","152:11046":"gallery-main"}`。命名描述用途、主体和必要变体，不能只给导入变量起名，文件仍叫 Frame、Ellipse 或带节点 ID。
 
 ```bash
 python <skill>/scripts/export_assets.py --design .d2c/<dir> --out src/assets/<name>
 ```
 
-导出完成后会同时写出精简对照表 `.d2c/<dir>/asset_manifest.txt`（格式：`<本地文件路径> <- #<节点ID> [<类型> 宽x高] "<图层名>"`，相同图片自动折叠）并将本地路径回填进 `skeleton.html`。**写代码前必须完整读取 `asset_manifest.txt` 与目标节点的 `skeleton.html`**。规则见 [icon-and-assets.md](references/icon-and-assets.md)。
+**先检查导出状态，再接入资源**。`PARTIAL`（退出码 1）时读取 `failed` 和 `nameReview`，修复后补导。可用 `--ids` 补导指定图形，其他映射会保留。无法解决的项列为交付缺口，不猜品牌或功能。仅在 `OK`（退出码 0）时按完整清单接入，写代码前完整读取 `asset_manifest.txt` 和回填路径的 `skeleton.html`。
 
 ### 4. 编码实现
 
+- **先实现或复用子组件，再由页面组装**。页面只保留外层布局、跨区状态和事件协调。子组件承接自己的视图、局部交互与样式，重复项用一个组件配合数据循环渲染。禁止把整页模板、业务逻辑和全部 CSS 堆在一个 Vue SFC 或 React 文件中，也不能只拆数据、资源表或样式文件充数。
 - **接口数据 Mock ≠ 视觉素材占位（铁律）**：用户要求“接口数据先 mock”时，指的是用本地静态对象/数组模拟后端接口返回结构——**Mock 数据里的封面图、商品/头像缩略图、卡片纹理底图、主视觉插画、按钮外溢角标/装饰叠层，必须全部 `import` 引用 `asset_manifest.txt` 中导出的真实 PNG/SVG 文件**！**严禁**以 mock 为借口使用系统 Emoji（如 `🚗`、`⭐`、`🖼️`）、空 `coverUrl`、纯色灰框代替设计稿中已有的位图或矢量文件。
 - **初始默认态 1:1 对齐，但控件必须真实可交互（铁律，详见 [interaction-and-state.md](references/interaction-and-state.md)）**：
   - **首屏初始值 = 设计稿默认画面**：初始挂载状态必须与当前目标 Figma 画板 **1:1 对应**——禁止把未触发的后续交互面板（如生成后结果区、展开的下拉菜单、弹窗）平铺堆叠到首屏默认画面里；独立调试切换栏必须放在 `data-figma-node` 被测根容器外部。
-  - **严禁交付点不动、输不进字的死 `<div>/<span>` 组件**：即使 Figma 只提供了 1 张默认态画板、或用户未提供接口/交互文档，也**必须默认实现可交互 `PageView`**：输入框用真实受控 `<input>` / `<textarea placeholder="...">`（严禁把提示灰字写成死文本）；按钮/发送/箭头/外链用 `<button type="button">` / `<a>` / UI 库组件（带 `cursor: pointer` 与 `:hover`）；Tab/胶囊分类/卡片单选/下拉展开必须接通组件内 `useState` / `ref` 状态切换；列表卡片用结构化 Mock 数组驱动并通过可选 Props 暴露对外回调（如 `onSubmit?`、`onTabChange?`、`onViewAll?`）。
-- **以 `skeleton.html` 锚定结构、层序与图片滤镜，按项目规则做自适应流式转译**：对照 `skeleton.html` 与 `outline.txt` 保持正确的主容器比例、二维网格列数、孤立面板底框包裹关系、底图/文本 `z-index` 层叠顺序以及内层 `<img>` 填充级 `opacity` / `filter: saturate(...)`；**对页面或嵌入区块（非弹窗），严格按 [layout-rules.md](references/layout-rules.md) 先对齐宿主页同级兄弟模块宽度与 `detect_project.py` 探测的 `layoutAdaptation.detectedStrategy`（项目无明确规则时先询问用户，严禁把 Figma 画板宽写死成容器 `width` 或 `max-width`）**，将自由画布的通栏背景转译为 `inset: 0`、多面板主行转译为比例 `flex: <w> 1 0%; min-width: 0`、满行等宽网格转译为 `repeat(N, minmax(0, 1fr))`、靠右挂件转译为 `right: <px>`、面板内宽按钮与小图标行加上 `flex: 1` / `flex-wrap: wrap` 防溢出；非 `INSTANCE` 的定制渐变/毛玻璃胶囊/带外溢角标装饰按钮严禁生套默认主题色 `<Button type="primary">` 或在 `clipsContent: false` 容器上擅加 `overflow: hidden`——应优先用项目共享库无框变体或回退已装底层 UI 库轻量底座（如 `antd` `<Button type="text" autoInsertSpace={false}>` + CSS Modules `&&` 零 `!important` 覆盖 + 外层 `relative` 承载溢出装饰，详见 [component-selection.md](references/component-selection.md)），仅无底层 UI 库或属于非按钮海报卡片时才走原生元素。规则：[layout-rules.md](references/layout-rules.md)、[css-mapping.md](references/css-mapping.md)、[design-fidelity.md](references/design-fidelity.md)。
+  - **即使只有默认态画板，也要交付可交互的 `PageView`**。按第 3 步选型使用项目的受控输入组件（`placeholder`）和操作按钮，保留指针、悬停与焦点反馈。跳转用路由链接或 `<a>`。Tab、分类、卡片单选和下拉展开用 `useState` / `ref` 接通状态。列表用结构化 Mock 数组驱动，通过可选 Props 暴露回调（如 `onSubmit?`、`onTabChange?`、`onViewAll?`）。禁止用静态文字或无事件的 `<div>/<span>` 代替控件。
+- **以 `skeleton.html` 锚定结构、层序与图片滤镜，按项目规则做自适应流式转译**：对照 `skeleton.html` 与 `outline.txt` 保持正确的主容器比例、二维网格列数、孤立面板底框包裹关系、底图/文本 `z-index` 层叠顺序以及内层 `<img>` 填充级 `opacity` / `filter: saturate(...)`；**对页面或嵌入区块（非弹窗），严格按 [layout-rules.md](references/layout-rules.md) 先对齐宿主页同级兄弟模块宽度与 `detect_project.py` 探测的 `layoutAdaptation.detectedStrategy`（项目无明确规则时先询问用户，严禁把 Figma 画板宽写死成容器 `width` 或 `max-width`）**，将自由画布的通栏背景转译为 `inset: 0`、多面板主行转译为比例 `flex: <w> 1 0%; min-width: 0`、满行等宽网格转译为 `repeat(N, minmax(0, 1fr))`、靠右挂件转译为 `right: <px>`、面板内宽按钮与小图标行加上 `flex: 1` / `flex-wrap: wrap` 防溢出。定制按钮优先使用项目变体与局部样式；变体不够时回退底层库的无填充/文字变体加局部覆盖，外溢装饰挂在外层定位容器上，详见[选型规则](references/component-selection.md)。规则：[layout-rules.md](references/layout-rules.md)、[css-mapping.md](references/css-mapping.md)、[design-fidelity.md](references/design-fidelity.md)。
 - 颜色、字号、圆角优先映射到 `palette.json` 对应的项目 token / CSS 变量；遇到 `outline.txt` 中的 `crop={...}` 或 `segments=[...]` 直接按提示落地图片裁切与内联分段样式。
 - **按 `skeleton.html` 给关键元素加齐 `data-figma-node="<节点ID>"`**（根节点、左右主分栏、网格容器、卡片、按钮与文字节点都要加），确保 `measure.py` 能直接测出分栏宽度与位移偏差：
 
@@ -129,7 +147,7 @@ python <skill>/scripts/export_assets.py --design .d2c/<dir> --out src/assets/<na
 
 ### 5. 浏览器测量
 
-启动项目（使用 `detect_project` 给出的启动命令），然后运行 `measure.py`：
+测量前对页面、重复模块、含交互控件的组件或超过 350 行的文件运行 `python <skill>/scripts/check_components.py --design .d2c/<dir> --entry <页面入口文件>`。按[拆分复核](references/component-selection.md#拆分复核)处理 `COMPONENT_SPLIT_REVIEW` 和 `COMPONENT_SIZE_REVIEW`。遇到 `COMPONENT_REUSE_REVIEW`，按 `reuseCandidates` 的顺序对照[复用复核](references/component-selection.md#复用复核)逐处改用合适的组件或说明保留原生的依据。选型变更后重新检查，再用项目启动命令运行页面并执行 `measure.py`。
 
 ```bash
 # 默认静态视图
@@ -179,8 +197,11 @@ python <skill>/scripts/measure.py --batch '[{"design":".d2c/<d1>","url":"http://
 结论：<conclusion>    fidelity <x> / changed pixels <y>    （<n> 轮修复）
 修改的文件：<列表>
 使用的组件 / 资源：<简述>
-组件选型：<每类控件采用 L1/L2/L3/L4 哪一级、为什么不用上一级>
+业务组件拆分：<入口与子组件文件、重复项复用情况、未拆分原因和未确认的资源名>
+组件选型：<按最终源码列出实际使用的库/本地组件、所在文件、L1～L4 与降级依据。保留原生或未能核实的控件单列，不能把探测结果或计划写成实际复用>
 交互与契约：<已接通的组件内状态（如 Tab 切换/受控输入/下拉）与对外暴露的 View Contract Props>
+需求覆盖：<逐条 PRD 需求 → 实现位置 → 验证方式（measure.py / 手动操作 / 未验证）；没有 PRD 写"无">
+自行假设：<未经用户确认、由你自行决定的事项，没有则写"无">
 剩余差异：<属性差异或问题，没有则写"无">
 未测量：<unmeasured，没有则写"无">
 对比图：<compare.png / diff.png 路径>
@@ -195,7 +216,8 @@ python <skill>/scripts/measure.py --batch '[{"design":".d2c/<d1>","url":"http://
 
 | 错误码 | 处理 |
 |---|---|
-| `FIGMA_TOKEN_MISSING` / `FIGMA_FORBIDDEN` | 令牌未设置、失效或无权访问该文件，请用户检查 |
+| `FIGMA_TOKEN_MISSING` | 请用户在自己的终端运行 `python3 <skill>/scripts/doctor.py --set-token` 后告诉你继续，然后直接重跑当前步骤（无需重启会话） |
+| `FIGMA_FORBIDDEN` | 令牌失效或无权访问该文件；请用户检查文件权限，或重新运行 `--set-token` 更换令牌 |
 | `FIGMA_NOT_FOUND` | 链接里的 file key 或 node-id 不对 |
 | `FIGMA_RATE_LIMITED` | 稍等再试；已读取的数据有缓存，重跑很便宜 |
 | `UNSAFE_PATH` / `PROTECTED_PATH` | 写入目标在项目外或是受保护位置，换一个项目内的目录 |

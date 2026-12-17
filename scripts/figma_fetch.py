@@ -7,6 +7,7 @@ Outputs (in .d2c/<fileKey>_<nodeId>/):
   skeleton.html  deterministic HTML + CSS blueprint (exact widths, 2D grids, overlays, all data-figma-node markers)
   palette.json   colors, text styles, radii, gaps and shadows used, most frequent first
   graphics.json  nodes to export as files instead of rebuilding in CSS, plus bitmap fills
+  component-plan.json  candidate sections and repeated items to extract into local components
   reference.png  rendered reference at 2x, the target that measure.py compares against
 
 Usage:
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -24,11 +26,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib import outline, skeleton  # noqa: E402
+from lib.asset_names import suggest_names  # noqa: E402
 from lib.common import (SkillError, design_dir_name, get_token, now, parse_figma_url, project_root,  # noqa: E402
                         read_json, run_main, safe_path, work_dir, write_json)
 from lib.design_ir import build_ir, walk  # noqa: E402
 from lib.figma_api import FigmaClient  # noqa: E402
 from lib.graphics import decorative_clusters, graphic_roots, image_fills, raster_roots  # noqa: E402
+from lib.property_diff import interactive_roles_map  # noqa: E402
 
 REFERENCE_SCALE = 2
 
@@ -101,7 +105,58 @@ def _collect_subblocks(root: dict, root_area: float, graphic_ids: set) -> list:
     return blocks
 
 
-def describe(ir, graphics, fills, root):
+def component_plan(root: dict, graphic_ids: set, blocks: list | None = None) -> dict:
+    """Suggest business boundaries, independent of the preview's size and ten-item display limit."""
+    if blocks is None:
+        box = root.get("source") or (root.get("layout") or {}).get("absoluteBoundingBox") or {}
+        blocks = _collect_subblocks(root, (box.get("width") or 0) * (box.get("height") or 0), graphic_ids)
+    repeated = []
+    excluded = set(interactive_roles_map(root)) | graphic_ids
+
+    def children(parent):
+        # Layout inference can place siblings in synthetic rows. Those are not business boundaries.
+        for child in parent.get("children") or []:
+            if child.get("synthetic"):
+                excluded.add(child["id"])
+                yield from children(child)
+            else:
+                yield child
+
+    def visit(parent):
+        # Group only siblings. Different strings, ratings and icon counts can be data in one item.
+        groups = {}
+        content = 0
+        for child in children(parent):
+            nid = child["id"]
+            if nid in excluded:
+                continue
+            if child["type"] == "TEXT" or any(p.get("type") == "IMAGE" for p in child.get("fills") or []):
+                content += 1
+            if not child.get("children"):
+                continue
+            count = visit(child)
+            content += count
+            if count < 2:
+                continue
+            comp = child.get("component") or {}
+            main = comp.get("componentSetName") or comp.get("componentId")
+            label = re.sub(r"[\s_-]*\d+$", "", child.get("name") or "").lower()
+            shape = tuple("graphic" if c["id"] in graphic_ids else c["type"] for c in child["children"])
+            groups.setdefault(main or (label, shape), []).append(child)
+        for siblings in groups.values():
+            if len(siblings) > 1:
+                ids = [n["id"] for n in siblings]
+                repeated.append({"parentId": parent["id"], "nodeIds": ids, "name": siblings[0].get("name")})
+                excluded.update(ids)
+        return content
+
+    visit(root)
+    sections = [b for b in blocks if b["nodeId"] not in excluded and b.get("previewText")]
+    return {"rootId": root["id"], "sections": sections, "repeatedGroups": repeated,
+            "splitRecommended": bool(repeated or len(sections) >= 2)}
+
+
+def describe(ir, graphics, fills, root, sub_blocks=None):
     """Build a concise JSON summary of the compiled node bundle and sub-block hints."""
     nodes = list(walk(ir["roots"]))
     box = outline.root_box(ir) or {}
@@ -112,8 +167,6 @@ def describe(ir, graphics, fills, root):
         return f"{n.get('name')} (main: {main})" if main and main != n.get("name") else n.get("name")
 
     instances = sorted({_instance_label(n) for n in nodes if n.get("type") == "INSTANCE"})
-    graphic_ids = {g["nodeId"] for g in graphics}
-    sub_blocks = _collect_subblocks(root, root_w * root_h, graphic_ids) if len(nodes) > 50 else []
     root_layout_mode = (root.get("layout") or {}).get("layoutMode") or "NONE"
     root_auto_layout = root_layout_mode in ("HORIZONTAL", "VERTICAL")
     out = {
@@ -129,7 +182,9 @@ def describe(ir, graphics, fills, root):
         "warnings": ir["metadata"]["warnings"],
         "hiddenNodesSkipped": len(ir["metadata"]["hiddenNodesFiltered"]),
     }
-    if sub_blocks:
+    if len(nodes) > 50 and sub_blocks is None:
+        sub_blocks = _collect_subblocks(root, root_w * root_h, {g["nodeId"] for g in graphics})
+    if len(nodes) > 50 and sub_blocks:
         out["suggestedSubBlocks"] = sub_blocks[:10]
     if root_w >= 1000 and root_h >= 900 and len(nodes) > 50:
         out["sceneBoardHint"] = (
@@ -153,18 +208,24 @@ def compile_node_bundle(root_dir: Path, file_key: str, node_id: str, entry: dict
     out = safe_path(Path(work_dir(root_dir)) / design_dir_name(file_key, node_id), root_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    roots = graphic_roots(ir)
+    css_ids = []
+    roots = graphic_roots(ir, css_ids)
     rasters = raster_roots(ir, roots)
     members = {m for ms in roots.values() for m in ms}
     index = {n["id"]: n for n in walk(ir["roots"])}
     origin = outline.root_box(ir) or {"x": 0, "y": 0}
-    graphics = []
-    for graphic_id in roots:
+    graphics, css_shapes = [], []
+    for graphic_id in [*roots, *css_ids]:
         node = index[graphic_id]
         box = (node.get("layout") or {}).get("absoluteBoundingBox") or {}
-        graphics.append({
+        is_css = graphic_id not in roots
+        if is_css and node["type"] == "LINE":
+            # The geometric height of a divider is zero. Measure the actual painted stroke.
+            box = node["source"].get("absoluteRenderBounds") or {**box, "height": node["border"]["strokeWeight"]}
+        target = css_shapes if is_css else graphics
+        target.append({
             "nodeId": graphic_id, "name": node.get("name"), "type": node.get("type"),
-            "format": "png" if graphic_id in rasters else "svg",
+            "format": "css" if is_css else ("png" if graphic_id in rasters else "svg"),
             "box": [box.get("x", 0) - origin["x"], box.get("y", 0) - origin["y"], box.get("width"), box.get("height")],
             "componentInstance": node.get("type") == "INSTANCE",
         })
@@ -179,8 +240,18 @@ def compile_node_bundle(root_dir: Path, file_key: str, node_id: str, entry: dict
     (out / "outline.txt").write_text(outline.render(ir), encoding="utf-8")
     (out / "skeleton.html").write_text(skeleton.render_skeleton(ir), encoding="utf-8")
     write_json(out / "palette.json", outline.palette(ir))
-    write_json(out / "graphics.json", {"graphics": graphics, "bitmapFills": fills, "decorativeClusters": clusters})
-    return out, describe(ir, graphics, fills, root)
+    listing = {"graphics": graphics, "cssShapes": css_shapes, "bitmapFills": fills, "decorativeClusters": clusters}
+    suggestions = suggest_names(ir, listing)
+    write_json(out / "graphics.json", listing)
+    area = (origin.get("width") or 0) * (origin.get("height") or 0)
+    blocks = _collect_subblocks(root, area, set(roots))
+    plan = component_plan(root, set(roots), blocks)
+    write_json(out / "component-plan.json", plan)
+    summary = describe(ir, graphics, fills, root, blocks)
+    summary["componentPlan"] = {"splitRecommended": plan["splitRecommended"],
+                                "sections": len(plan["sections"]), "repeatedGroups": len(plan["repeatedGroups"])}
+    summary["assetNamesToReview"] = sum(item["needsNameReview"] for item in suggestions.values())
+    return out, summary
 
 
 def update_reference_scale(out_dir: Path, actual_scale: float) -> None:
@@ -245,8 +316,9 @@ def main(argv=None, client: FigmaClient | None = None) -> int:
                "reference": reference.exists(),
                "figmaRequests": client.requests if client else 0, "cacheHits": client.cache_hits if client else 0,
                **({"layeredFallbacks": client.layered_fallbacks} if (client and client.layered_fallbacks) else {}),
-               "next": "read skeleton.html (exact structure/CSS/markers blueprint) and outline.txt; "
-                       "run detect_project.py; export graphics with export_assets.py"}
+               "next": "read component-plan.json, outline.txt and skeleton.html; plan separate business files; "
+                       "run detect_project.py; review graphics.json names against reference.png, supply ambiguous "
+                       "names in asset-names.json, then export with export_assets.py"}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

@@ -37,7 +37,7 @@ Four common problems when doing "design-to-code" with AI:
 
 | Common problem | What D2C does |
 |---|---|
-| Given a whole Figma file plus a PRD, the AI doesn't know which frame to build | Generates a catalog of every frame in the file and produces a requirement ↔ node mapping table, flagging duplicate old drafts and missing designs for confirmation before any code is written |
+| Given a whole Figma file plus a PRD, the AI doesn't know which frame to build | Generates a catalog of every frame in the file and produces a requirement ↔ node mapping table, flagging duplicate old drafts and missing designs; asks you only when the PRD is ambiguous, otherwise starts right away |
 | Generated code ignores the project's component library and CSS variables — everything is hand-rolled `<div>`s | Read-only scans the project and reuses existing components and tokens first, following the L1→L4 ladder |
 | The AI glances at a screenshot and declares "perfectly restored" | The verdict is computed by `measure.py` against fixed thresholds, listing exactly which node and which property is off by how much |
 | Tooling checks are so strict that a different project structure deadlocks | Except for path and credential safety, every check is **report-only, never blocking** — any project can run through the full loop |
@@ -86,6 +86,8 @@ From a real-world project (a Christmas blind-box campaign page, the combined hov
   - **L2**: component + local style overrides
   - **L3**: borrow the component's behavior (modal open/close, focus management) with a custom look
   - **L4**: native elements only for non-control containers
+- **Business component split & reuse check**: based on the candidate sections and repeated items in `component-plan.json`, independent business areas and repeated cards go into child component files. After coding, `check_components.py` checks read-only whether the page is split, whether any file exceeds 350 lines, and whether native form / overlay elements have a reusable project component (categories the project consistently writes natively are not flagged).
+- **Semantic asset names**: exported icons and images are named by purpose instead of `Frame 12.png`. Layers with unclear meaning are flagged for review and the AI names them in `asset-names.json`; when an export is partial, `--ids` re-exports only those items.
 - **Fits the host page**: container width aligns with sibling modules and the project's existing responsive rules. Measurement checks for host-width inconsistency (`HOST_WIDTH_MISMATCH`) and controls overflowing the panel (`PANEL_OVERFLOW`).
 - **Delivers interactive components**: inputs accept text, buttons click, tabs switch, and callbacks are exposed via Props. Measurement scans for and flags controls that "look like buttons but are dead `<div>`s".
 
@@ -108,64 +110,52 @@ From a real-world project (a Christmas blind-box campaign page, the combined hov
 
 ### Step 1: Install the skill
 
-```bash
-git clone https://github.com/anxy352/d2c.git
+Send this sentence to your AI assistant (Claude Code, Codex, Cursor, etc.):
+
+```text
+Download and install this skill: https://github.com/anxy352/d2c
 ```
 
-> Or click **Code → Download ZIP** on the GitHub page and rename the extracted directory to `d2c`.
+The AI puts the skill into its own skills directory. Runtime dependencies (Pillow, Playwright) are installed automatically on first use via `python3 scripts/doctor.py --install`, only inside the skill directory, never touching your project.
 
-Copy the directory into your AI assistant's skills directory:
-
-```bash
-# Claude Code (applies to all projects)
-mkdir -p ~/.claude/skills && cp -r d2c ~/.claude/skills/d2c
-
-# Codex CLI (applies to all projects)
-mkdir -p ~/.codex/skills && cp -r d2c ~/.codex/skills/d2c
-
-# Single project only (Claude Code example)
-mkdir -p <your-project>/.claude/skills && cp -r d2c <your-project>/.claude/skills/d2c
-```
-
-### Step 2: Install runtime dependencies (skippable)
-
-**Nothing to do manually.** On first use, if dependencies are missing, the AI assistant will automatically run `python3 scripts/doctor.py --install` inside the skill directory and then continue the task.
-
-To set up in advance:
+<details>
+<summary>Manual install</summary>
 
 ```bash
-cd ~/.claude/skills/d2c
-npm run setup        # installs what's missing, skips what's already there
+git clone --depth 1 https://github.com/anxy352/d2c.git ~/.claude/skills/d2c   # for Codex use ~/.codex/skills/d2c
+
+# Optional: install runtime dependencies in advance (skips what's installed; skips the 150MB Chromium download if Chrome exists)
+cd ~/.claude/skills/d2c && npm run setup
 ```
 
-This command does the following — **everything stays inside the skill directory and never touches your project**:
+To check without installing, run `python3 scripts/doctor.py`; to force-download Playwright Chromium, run `python3 scripts/doctor.py --install --force-chromium`.
+</details>
 
-- Creates `<skill>/.venv` and installs Pillow (avoiding macOS PEP 668 errors). `measure.py` and `export_assets.py` will automatically use this virtualenv afterwards.
-- Runs `npm install` inside the skill directory to install Playwright.
-- Skips the ~150MB Chromium download if Google Chrome is already installed, and uses the local Chrome for measurement instead.
-
-> **Tip**: to check without installing, run `python3 scripts/doctor.py`. To force-download Playwright Chromium even when local Chrome exists, run `python3 scripts/doctor.py --install --force-chromium`.
-
-### Step 3: Configure a Figma read-only token
+### Step 2: Configure a Figma read-only token
 
 1. Open Figma → your avatar (top left) → **Settings → Security → Personal access tokens** → **Generate new token**.
 2. Grant only **File content: Read-only**, then copy the generated `figd_...` token.
-3. Set the `FIGMA_ACCESS_TOKEN` environment variable in **the terminal where you launch the AI assistant**.
+3. Save the token. The scripts look it up in this order: `FIGMA_ACCESS_TOKEN` → `FIGMA_TOKEN` → system keychain.
 
 > [!WARNING]
 > Never paste the token into a chat window or commit it into project files.
 
-**Option A: macOS Keychain (recommended — the token is never stored as plaintext on disk)**
+**Option A: one command to store it in the system keychain (recommended, no restart needed)**
+
+Run this in **your own terminal** (or in an AI assistant chat box that supports the `!` prefix), then paste the token when prompted; input is hidden:
 
 ```bash
-# Store in Keychain (paste the token when prompted; input is hidden)
-security add-generic-password -a "$USER" -s figma-access-token -w
-
-# Make every new terminal load it automatically
-echo 'export FIGMA_ACCESS_TOKEN="$(security find-generic-password -a "$USER" -s figma-access-token -w 2>/dev/null)"' >> ~/.zshenv
+cd ~/.claude/skills/d2c
+python3 scripts/doctor.py --set-token      # or: npm run set-token
 ```
 
-**Option B: plain environment variable (macOS / Linux)**
+- By default the token is checked against Figma `GET /v1/me` and saved only if valid; the matching Figma account name is shown. Add `--no-verify` to skip the check when offline.
+- The token is stored in the macOS Keychain (Secret Service via `secret-tool` on Linux), never as a plaintext file. The scripts can read it right away — **no export, no restarting the terminal or the AI assistant session**.
+- To replace the token, rerun `--set-token`. To remove it, run `python3 scripts/doctor.py --clear-token`. To see where the token comes from, run `python3 scripts/doctor.py` (the value is never printed).
+- If macOS asks for keychain access on first read, choose "Always Allow".
+- Backward compatible: a token already saved with `security add-generic-password -a "$USER" -s figma-access-token -w` is read as is. The export line in `~/.zshenv` that reads it from the keychain can stay or be removed.
+
+**Option B: plain environment variable (Linux without a keychain, CI)**
 
 ```bash
 export FIGMA_ACCESS_TOKEN="figd_your_readonly_token"
@@ -177,9 +167,9 @@ export FIGMA_ACCESS_TOKEN="figd_your_readonly_token"
 [Environment]::SetEnvironmentVariable("FIGMA_ACCESS_TOKEN", "figd_your_readonly_token", "User")
 ```
 
-After setting it, **reopen the terminal and the AI assistant session** for it to take effect.
+Environment variables take precedence over the keychain. With Option B or C, **reopen the terminal and the AI assistant session** for it to take effect.
 
-### Step 4: Verify the environment in 1 minute, no token needed
+### Step 3: Verify the environment in 1 minute, no token needed
 
 Use the built-in coupon-card example to confirm the environment and measurement pipeline work:
 
@@ -242,15 +232,7 @@ For pages thousands of pixels tall with multiple business modules:
 </details>
 
 <details>
-<summary><b>Scenario 4: monorepo sub-package</b></summary>
-
-> Implement the product filter bar in the `apps/web` sub-package from this design, reusing the component library and CSS variables already installed in the project:
-> https://www.figma.com/design/xxxx/Shop?node-id=12-345
-
-</details>
-
-<details>
-<summary><b>Scenario 5: audit an existing page and repair it</b></summary>
+<summary><b>Scenario 4: audit an existing page and repair it</b></summary>
 
 > The dev server is already running at `http://localhost:5173/checkout`. Measure the current page's fidelity against this Figma link, list the differences, and fix them to standard:
 > https://www.figma.com/design/xxxx/Shop?node-id=45-678
@@ -258,7 +240,7 @@ For pages thousands of pixels tall with multiple business modules:
 </details>
 
 <details>
-<summary><b>Scenario 6: read-only analysis (no code changes)</b></summary>
+<summary><b>Scenario 5: read-only analysis (no code changes)</b></summary>
 
 > Read-only analysis — do not modify project code: against this requirement list, check which states in this Figma file already have designs and which are missing, and export the color and font-size inventory of the target frames:
 > https://www.figma.com/design/xxxx/DesignSystem
@@ -273,12 +255,12 @@ After a task is kicked off, the AI assistant first lists an execution plan with 
 
 | Step | What happens | Scripts / rules used |
 |---|---|---|
-| **1. Scope** | A single frame goes straight to step 2. For PRD + large files or very long frames: generate the frame catalog, produce the requirement ↔ node mapping & split table, confirm, then register tasks and batch-prefetch | `figma_index.py`, `tasks.py`, [requirement-mapping.md](references/requirement-mapping.md) |
-| **2. Read design & scan project** | Generate design data (outline, reference skeleton, palette, 2x reference image); read-only detection of the project's framework, UI libraries, local components and their Props, CSS variables, and layout rules | `figma_fetch.py`, `detect_project.py` |
-| **3. Pick components & export assets** | List an L1→L4 selection table for every control; export SVG / PNG (identical files are deduplicated) and generate `asset_manifest.txt` | `export_assets.py`, [component-selection.md](references/component-selection.md) |
+| **1. Scope** | With a PRD, read the requirements first and check for ambiguity; ask you if anything is ambiguous, otherwise continue. A single frame goes on to step 2. For PRD + large files or very long frames: generate the frame catalog, produce the requirement ↔ node mapping & split table, then register tasks and batch-prefetch | `figma_index.py`, `tasks.py`, [requirement-mapping.md](references/requirement-mapping.md) |
+| **2. Read design & scan project** | Generate design data (outline, reference skeleton, palette, candidate business sections, 2x reference image); read-only detection of the project's framework, UI libraries, local components and their Props, CSS variables, and layout rules | `figma_fetch.py`, `detect_project.py` |
+| **3. Pick components & export assets** | Split business components first, then list an L1→L4 selection table for every control; name unclear layers in `asset-names.json`, then export SVG / PNG (identical files are deduplicated) and generate `asset_manifest.txt` | `export_assets.py`, [component-selection.md](references/component-selection.md), [icon-and-assets.md](references/icon-and-assets.md) |
 | **4. Write code** | Structure and hierarchy follow `skeleton.html`; adaptive layout follows project rules; deliver interactive components with `data-figma-node="<nodeId>"` on key elements | [layout-rules.md](references/layout-rules.md), [css-mapping.md](references/css-mapping.md), [interaction-and-state.md](references/interaction-and-state.md) |
-| **5. Browser measurement** | Screenshot at DPR 2, read computed styles, output verdict, ranked diff regions, property-level diffs, and `compare.png` | `measure.py` |
-| **6. Repair & deliver** | Repair in the order "top displacement → size → color/weight/radius → icons", **at most 3 rounds**; multi-task summaries via `tasks.py summary`; clean up `data-figma-node` markers when needed | `measure.py`, `tasks.py`, `clean_markers.py`, [repair-round.md](references/repair-round.md) |
+| **5. Browser measurement** | Check component split and reuse with `check_components.py` first; then screenshot at DPR 2, read computed styles, output verdict, ranked diff regions, property-level diffs, and `compare.png` | `check_components.py`, `measure.py` |
+| **6. Repair & deliver** | Repair in the order "top displacement → size → color/weight/radius → icons", **at most 3 rounds**; multi-task summaries via `tasks.py summary`; the report adds requirement coverage (where each requirement is implemented and how it was verified) and assumptions made; clean up `data-figma-node` markers when needed | `measure.py`, `tasks.py`, `clean_markers.py`, [repair-round.md](references/repair-round.md) |
 
 ### Artifact directory `.d2c/`
 
@@ -298,7 +280,9 @@ All caches and measurement results live in the target project's `.d2c/` director
     ├── outline.txt            #   ★ read this first: one line per node — position, CSS, image crops, rich-text segments
     ├── skeleton.html          #   ★ reference skeleton: full structure, exact dimensions, data-figma-node markers
     ├── palette.json           #   usage frequency of colors, fonts, radii, spacing, shadows (for aligning with project tokens)
-    ├── graphics.json          #   icons, illustrations and bitmaps that need file export
+    ├── component-plan.json    #   candidate business sections, repeated node groups, and split suggestions
+    ├── graphics.json          #   icons, illustrations and bitmaps that need file export, with suggested names and review flags
+    ├── asset-names.json       #   optional: asset names the AI assigns to unclear layers (node ID → file name)
     ├── assets.json            #   export_assets.py results
     ├── asset_manifest.txt     #   local file ↔ design node mapping
     ├── design.json            #   full design data
@@ -356,6 +340,7 @@ All scripts can be run directly in a terminal (from the target project's root; `
 | [`figma_fetch.py`](#figma_fetchpy--read-design-data-for-a-single-node) | Read design data for a single node |
 | [`detect_project.py`](#detect_projectpy--detect-project-stack-components--tokens) | Detect project stack, components & tokens |
 | [`export_assets.py`](#export_assetspy--export-icons--images) | Export icons & images |
+| [`check_components.py`](#check_componentspy--component-split--reuse-check) | Component split & reuse check |
 | [`measure.py`](#measurepy--browser-screenshots--property-level-verification) | Browser screenshots & property-level verification |
 | [`tasks.py`](#taskspy--multi-task-splitting-prefetch--summary) | Multi-task splitting, prefetch & summary |
 | [`clean_markers.py`](#clean_markerspy--remove-node-markers) | Remove `data-figma-node` markers |
@@ -410,7 +395,26 @@ Results print to the terminal and are saved to `.d2c/project.json`, including:
 python3 "$SKILL/scripts/export_assets.py" --design .d2c/<fileKey>_<nodeId> --out src/assets/figma
 ```
 
-Options: `--ids 1:40,1:41` (export only specific nodes), `--no-fills` (skip bitmaps such as photos). After export, `asset_manifest.txt` is generated and local paths are written back into `skeleton.html`.
+Options: `--ids 1:40,1:41` (export or re-export only specific nodes; other existing mappings are kept), `--no-fills` (skip bitmaps such as photos). After export, `asset_manifest.txt` is generated and local paths are written back into `skeleton.html`.
+
+- **Asset names**: file names default to the suggested names in `graphics.json`. Layers with unclear meaning, or the same name used for different purposes, are marked `needsNameReview`; before exporting, write `asset-names.json` in the design directory, e.g. `{"152:10978": "icon-search", "152:11046": "gallery-main"}`.
+- **Exit codes**: `0` complete; `1` is `PARTIAL` — resolve the `failed` and `nameReview` entries in the output, then re-export with `--ids`; `2` command error.
+
+### `check_components.py` — Component split & reuse check
+
+Run after coding and before measuring. It is read-only, never modifies files, and does not affect the browser measurement verdict. Starting from the page entry, it follows the local components that are actually rendered:
+
+```bash
+python3 "$SKILL/scripts/check_components.py" --design .d2c/<fileKey>_<nodeId> --entry src/pages/ProductPage.vue
+```
+
+| Warning | Meaning |
+|---|---|
+| `COMPONENT_SPLIT_REVIEW` | `component-plan.json` recommends a split, but the page has no child components, or several business sections live in one file |
+| `COMPONENT_SIZE_REVIEW` | Some files exceed 350 lines (listed in `longFiles`) |
+| `COMPONENT_REUSE_REVIEW` | Native form or overlay elements (grouped as action, input, choice, checkbox, switch, date, upload, tabs, dialog, etc.) have a reusable project component. `reuseCandidates` lists candidates in the order project library → local components → base library, and `nativeLocations` gives the source locations. Categories the project consistently writes natively are not flagged |
+
+Handle them per [split review](references/component-selection.md#拆分复核) and [reuse review](references/component-selection.md#复用复核): switch to a project component where it fits, or state why the native element stays. Run `detect_project.py` first.
 
 ### `measure.py` — browser screenshots & property-level verification
 
@@ -461,6 +465,7 @@ python3 "$SKILL/scripts/measure.py" \
 | Option | Description |
 |---|---|
 | `--channel chrome` / `--executable <path>` | Use local Chrome or a specific browser binary (automatically falls back to local Chrome when Playwright Chromium is absent) |
+| `--playwright <path>` | Path to the Playwright package when it cannot be resolved automatically |
 | `--json` | Print the full `report.json` to the terminal |
 
 ### `tasks.py` — multi-task splitting, prefetch & summary
@@ -502,6 +507,8 @@ python3 "$SKILL/scripts/doctor.py"                          # check only (exit 0
 python3 "$SKILL/scripts/doctor.py" --install                # install missing dependencies (same as npm run setup)
 python3 "$SKILL/scripts/doctor.py" --install --force-chromium
 python3 "$SKILL/scripts/doctor.py" --json
+python3 "$SKILL/scripts/doctor.py" --set-token            # save the Figma token in the system keychain (hidden input, needs an interactive terminal)
+python3 "$SKILL/scripts/doctor.py" --clear-token          # remove the token saved in the keychain
 ```
 
 ### Built-in restoration rules (`references/`)
@@ -526,7 +533,9 @@ The AI assistant reads these documents at the corresponding steps:
 
 | Error code / symptom | Cause | Fix |
 |---|---|---|
-| `FIGMA_TOKEN_MISSING` | `FIGMA_ACCESS_TOKEN` not readable | Set the env var in the terminal that launches the AI assistant, then **restart the assistant session** |
+| `FIGMA_TOKEN_MISSING` | No token in the environment variables or the system keychain | Run `python3 scripts/doctor.py --set-token` in your own terminal (no restart needed), or set `FIGMA_ACCESS_TOKEN` and **restart the assistant session** |
+| `TOKEN_STORE_UNAVAILABLE` / `TOKEN_STORE_FAILED` | No usable system keychain on this machine, or saving was denied | Use an environment variable instead (Option B / C); allow access if macOS shows a keychain prompt |
+| `TOKEN_INVALID` | The value pasted into `--set-token` does not look like a Figma personal access token | Copy the full `figd_...` token again and rerun |
 | `FIGMA_FORBIDDEN` | Token expired, missing File content read permission, or the account can't access the file | Check token expiry and whether the Figma account can open the link in a browser |
 | `FIGMA_TARGET_MISSING` / `FIGMA_NOT_FOUND` | Link has no `node-id`, or the node was deleted | With a whole-file link, run `figma_index.py` first to find the frame's `nodeId` |
 | `FIGMA_RATE_LIMITED` | Figma API rate limit persists after automatic retries | Wait 1 minute and re-run; fetched data is cached in `.d2c/cache/` and won't be re-requested |
@@ -536,6 +545,8 @@ The AI assistant reads these documents at the corresponding steps:
 | `ACTION_TARGET_NOT_FOUND` / `ACTION_TARGET_AMBIGUOUS` | The `--click` / `--hover` / `--fill` target is absent or matches multiple elements | Check interaction order and selector uniqueness |
 | `STORAGE_STATE_NOT_FOUND` / `STORAGE_STATE_INVALID` | Login-state file missing or malformed | Re-run `npx playwright open <url> --save-storage=.d2c/auth.json` |
 | `UNSAFE_PATH` / `PROTECTED_PATH` | Write path is outside the project or in a protected location | Use a normal directory inside the project |
+| `INVALID_ASSET_NAMES` / `INVALID_ASSET_IDS` | `asset-names.json` is not a "node ID → file name" JSON map, or `--ids` includes nodes not in `graphics.json` | Fix the file or the node IDs and export again |
+| `ENTRY_NOT_FOUND` | The page file passed to `check_components.py --entry` does not exist | Pass the path of the page entry's Vue / React source file |
 | `QA_REFERENCE_TRANSPARENT` | Reference image has a transparent background; compared against white by default, which can cause false diffs on dark pages | Specify the page's actual background with `--ref-bg "#rrggbb"` |
 | Page blocked by onboarding / consent / promo modals | Blocking modals appear on page load | Auto-close them with `--dismiss "<selector>"` |
 | Metrics pass but verdict is `RESTORED_WITH_GAPS` with `design fonts not available` | Design fonts (e.g. `Inter`, `SF Pro Text`) are not installed; the browser fell back to other fonts | Add the corresponding web fonts to the project; if the font difference is acceptable, you may also deliver as-is |
@@ -544,7 +555,7 @@ The AI assistant reads these documents at the corresponding steps:
 
 ## Data Safety & Boundaries
 
-- **Token never touches disk**: `FIGMA_ACCESS_TOKEN` is read only from environment variables and sent via the `X-Figma-Token` header. It is never written into URLs, caches, logs, or reports. Any `figd_*` appearing in output is replaced with `***`.
+- **Token never stored as plaintext**: the token is read only from environment variables (`FIGMA_ACCESS_TOKEN` / `FIGMA_TOKEN`) or the system keychain; when saved to the keychain it is passed via stdin, never as a command-line argument. It is sent via the `X-Figma-Token` header and never written into URLs, caches, logs, or reports. The current token value and any `figd_*` appearing in output are replaced with `***`.
 - **Writes are confined to the project**: every write is checked to stay within the target project root. No `..` escapes, no symlink writes outside the project (`UNSAFE_PATH`); no writes to `.git`, `node_modules`, `.env*`, or private-key/certificate files (`PROTECTED_PATH`).
 - **No changes to project dependencies**: runtime dependencies install only inside the skill directory (`.venv`, `node_modules`) — `npm install` is never run in your project. When the AI assistant needs a new project dependency or a global style/theme change, it asks you first.
 - **Network access scope**: only `figma_index.py`, `figma_fetch.py`, `export_assets.py`, and `tasks.py prefetch` talk to `api.figma.com` and its image hosts; `measure.py` only accesses the `--url` you specify.

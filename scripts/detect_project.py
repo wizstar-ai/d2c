@@ -463,7 +463,8 @@ def detect(base: Path, root: Path) -> dict:
                 seen_ws.add(dep_name)
             workspace_components.extend(ws_comps)
     # Whitelist-free discovery across source imports, node_modules `.d.ts` exports, rule files & workspaces.
-    ui, icons = discover_ui_libraries(root, base, deps, ws_packages, workspace_ui_entries)
+    control_usage: dict = {}
+    ui, icons = discover_ui_libraries(root, base, deps, ws_packages, workspace_ui_entries, control_usage)
     # Prioritize workspace UI package primitives ahead of app-level widgets so brief[:40] exposes them first.
     local_components = workspace_components + app_local_components
 
@@ -632,6 +633,7 @@ def detect(base: Path, root: Path) -> dict:
         "cssVariables": [{"name": k, **v} for k, v in css_vars.items()],
         "componentFiles": components,
         "localComponents": local_components,
+        "controlUsage": dict(sorted(control_usage.items())),
         "devCommand": f"{lock} run {dev}" if dev else None, "packageManager": lock,
         "dependenciesInstalled": installed, "notes": notes,
     }

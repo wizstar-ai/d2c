@@ -101,7 +101,8 @@ class SafetyTest(TempProject):
         self.assertNotIn("abc", text)
 
     def test_missing_token_has_a_hint(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+             mock.patch("lib.token_store.read_store", return_value=None):
             with self.assertRaises(SkillError) as ctx:
                 common.get_token()
         self.assertEqual(ctx.exception.code, "FIGMA_TOKEN_MISSING")
@@ -390,6 +391,50 @@ class DesignCompileTest(TempProject):
         self.assertEqual([g["nodeId"] for g in graphics], ["1:7"])
         self.assertEqual(graphics[0]["format"], "svg")
 
+    def test_css_shapes_keep_measured_boxes_and_complex_icons(self):
+        box = {"x": 2, "y": 1, "width": 37, "height": 37}
+        paint = {"type": "SOLID", "color": {"r": .2, "g": .5, "b": .3, "a": 1}}
+        circle = {"name": "Ellipse 1", "type": "ELLIPSE", "fills": [paint],
+                  "arcData": {"startingAngle": 0, "endingAngle": 6.28318548, "innerRadius": 0},
+                  "absoluteBoundingBox": box}
+        line = {"type": "LINE", "name": "Line", "strokes": [paint], "strokeWeight": 1,
+                "absoluteBoundingBox": {**box, "width": 185, "height": 0.0001}}
+        children = [circle, line, {**line, "strokeDashes": [4, 4]}, {**line, "strokeCap": "ARROW_LINES"},
+                    {**circle, "arcData": None}, {**circle, "name": "Icon/Status"},
+                    {**circle, "arcData": {**circle["arcData"], "innerRadius": .5}},
+                    {**circle, "arcData": {**circle["arcData"], "endingAngle": 2}},
+                    {**circle, "effects": [{"type": "DROP_SHADOW", "radius": 2}]},
+                    {**circle, "strokes": [paint]}, {**circle, "rotation": 1.2},
+                    {**circle, "fills": [{"type": "GRADIENT_LINEAR"}]}]
+        frame = {"id": "1:0", "name": "Options", "type": "FRAME", "layoutMode": "VERTICAL",
+                 "absoluteBoundingBox": {**box, "width": 400, "height": 500},
+                 "children": [dict(n, id=f"1:{i}") for i, n in enumerate(children, 1)]}
+        folder, _ = figma_fetch.compile_node_bundle(self.root, "simple", "1:0", {"document": frame})
+        listing = json.loads((folder / "graphics.json").read_text())
+        self.assertEqual([s["nodeId"] for s in listing["cssShapes"]], ["1:1", "1:2"])
+        self.assertEqual(listing["cssShapes"][0]["box"], [0, 0, 37, 37])
+        self.assertEqual({s["nodeId"] for s in listing["graphics"]}, {f"1:{i}" for i in range(3, 13)})
+        html = (folder / "skeleton.html").read_text()
+        self.assertIn("border-radius: 50%", html)
+        self.assertIn("border-top: 1px solid", html)
+        self.assertNotIn('data-asset-node="1:1"', html)
+        self.assertIn('data-figma-node="1:1"', html)
+
+    def test_mask_and_icon_members_never_become_css_shapes(self):
+        box = {"x": 0, "y": 0, "width": 30, "height": 30}
+        circ = {"type": "ELLIPSE", "name": "dot", "absoluteBoundingBox": box,
+                "arcData": {"startingAngle": 0, "endingAngle": 6.28318548, "innerRadius": 0},
+                "fills": [{"type": "SOLID", "color": {"r": 0, "g": 0, "b": 0}}]}
+        frame = {"id": "1:0", "name": "Page", "type": "FRAME", "layoutMode": "VERTICAL",
+                 "absoluteBoundingBox": box, "children": [
+                     dict(circ, id="1:1", isMask=True), dict(circ, id="1:2"),
+                     {"name": "icon/status", "type": "FRAME", "id": "1:3",
+                      "absoluteBoundingBox": box, "children": [dict(circ, id="1:4")]}]}
+        folder, _ = figma_fetch.compile_node_bundle(self.root, "icon", "1:0", {"document": frame})
+        listing = json.loads((folder / "graphics.json").read_text())
+        self.assertFalse(listing.get("cssShapes"))
+        self.assertEqual([s["nodeId"] for s in listing["graphics"]], ["1:1", "1:2", "1:3"])
+
     def test_palette_lists_design_values(self):
         design_dir, _ = self.fetch_example(reference=False)
         palette = json.loads((design_dir / "palette.json").read_text())
@@ -471,6 +516,19 @@ class PixelTest(unittest.TestCase):
         ImageDraw.Draw(ref).rectangle([16, 16, 22, 22], fill=(50, 110, 255, 255))
         self.assertEqual(pixels.ink_change(ref, self.image(), (255, 255, 255, 255)), 1.0)
         self.assertEqual(pixels.ink_change(ref, ref.copy(), (255, 255, 255, 255)), 0.0)
+
+    def test_missing_mark_on_solid_surface_inside_a_different_backdrop(self):
+        item = {"nodeId": "1:3", "name": "Check", "box": [0, 0, 40, 40]}
+        backdrop = (237, 240, 247, 255)
+        for surface in ((255, 255, 255, 255), (30, 30, 30, 255)):
+            with self.subTest(surface=surface):
+                blank = self.image(surface)
+                marked = blank.copy()
+                ImageDraw.Draw(marked).line([(13, 19), (18, 24), (27, 15)], fill=(40, 150, 230, 255), width=2)
+                missing = pixels.graphics(marked, blank, [item], 1, backdrop)[0]
+                self.assertEqual(missing["status"], "differs")
+                self.assertEqual(pixels.graphics(blank, blank, [item], 1, backdrop)[0]["status"], "ok")
+                self.assertEqual(pixels.graphics(marked, marked, [item], 1, backdrop)[0]["status"], "ok")
 
     def test_subpixel_shifted_thin_icon_is_not_flagged(self):
         ref, got = self.image(), self.image()
@@ -2944,6 +3002,11 @@ class ComponentSelectionFactsTest(TempProject):
         self.assertNotIn("必须走 L4 的情况", doc)
         self.assertLessEqual(len(doc.splitlines()), 125)
         skill_md = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(doc.index("`localComponents`"), doc.index("### 业务组件拆分"))
+        self.assertLess(doc.index("### 业务组件拆分"), doc.index("### 逐控件选型"))
+        self.assertLess(doc.index("### 逐控件选型"), doc.index("## 2. 四级复用阶梯"))
+        self.assertLess(doc.index("## 7."), doc.index("### 拆分复核"))
+        self.assertIn("references/component-selection.md#拆分复核", skill_md)
         self.assertIn("组件选型：", skill_md)
         self.assertNotIn("必须按 `skeleton.html` 原生实现", skill_md)
 

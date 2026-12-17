@@ -5,16 +5,19 @@ Checks (and optionally installs inside the skill directory without touching any 
   1. Python 3.9+ and Pillow>=10.0 (creates `<skill>/.venv` on --install to avoid PEP 668 conflicts)
   2. Node.js 18+ and Playwright (`npm install` inside `<skill>`)
   3. Browser binary (reuses system Google Chrome via `--channel chrome` when present, else installs Chromium)
-  4. `FIGMA_ACCESS_TOKEN` environment variable (presence only; never prints the secret)
+  4. Figma token from FIGMA_ACCESS_TOKEN / FIGMA_TOKEN or the system keychain (presence only; never prints it)
 
 Usage:
   python3 scripts/doctor.py                 # check only (exit 0 when ready, 1 when anything is missing)
   python3 scripts/doctor.py --install       # install missing runtime deps inside the skill folder
   python3 scripts/doctor.py --json          # machine-readable report
+  python3 scripts/doctor.py --set-token     # save the Figma token in the system keychain (hidden input)
+  python3 scripts/doctor.py --clear-token   # remove the saved Figma token
 """
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import platform
@@ -26,6 +29,12 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from lib import token_store  # noqa: E402  (stdlib only; safe before deps are installed)
+from lib.common import SkillError, redact  # noqa: E402
+
+SET_TOKEN_CMD = "python3 <skill>/scripts/doctor.py --set-token"
 
 
 def _venv_python(skill_dir: Path) -> Path:
@@ -172,15 +181,70 @@ def check_browser(skill_dir: Path = SKILL_DIR) -> Dict[str, object]:
 
 
 def check_figma_token() -> Dict[str, object]:
-    """Check whether FIGMA_ACCESS_TOKEN (or FIGMA_TOKEN) is set without exposing its value."""
-    for name in ("FIGMA_ACCESS_TOKEN", "FIGMA_TOKEN"):
-        val = (os.environ.get(name) or "").strip()
-        if val:
-            return {"ok": True, "envVar": name}
+    """Check whether a Figma token is available (same lookup as the scripts) without exposing its value."""
+    token, source = token_store.resolve_token()
+    if token:
+        env_var = source.split(":", 1)[1] if source.startswith("env:") else None
+        return {"ok": True, "envVar": env_var, "source": source}
     return {
-        "ok": False, "envVar": None,
-        "hint": "export FIGMA_ACCESS_TOKEN='<your-read-only-token>' in your shell and restart the AI assistant session",
+        "ok": False, "envVar": None, "source": "none",
+        "hint": f"run `{SET_TOKEN_CMD}` in your own terminal (no restart needed), "
+                "or export FIGMA_ACCESS_TOKEN='<your-read-only-token>' and restart the AI assistant session",
     }
+
+
+def verify_token(token: str) -> str:
+    """Call Figma `GET /v1/me` with the token and return the account handle."""
+    from lib.figma_api import FigmaClient
+
+    payload = FigmaClient(token).get("/me", cache=False)
+    return str(payload.get("handle") or "unknown")
+
+
+def set_token_interactive(verify: bool = True, stdin=None, getpass_fn=getpass.getpass,
+                          verifier=verify_token) -> int:
+    """Prompt for the token with hidden input, optionally verify it, and save it to the keychain."""
+    stdin = stdin or sys.stdin
+    if not stdin.isatty():
+        print("ERROR: --set-token needs an interactive terminal. Run it yourself in a terminal window "
+              "(or with the `!` prefix in your AI assistant); never paste the token into the chat.")
+        return 2
+    backend = token_store.backend_name()
+    if not backend:
+        print("ERROR: no supported system keychain here (macOS Keychain or Linux secret-tool). "
+              "Use `export FIGMA_ACCESS_TOKEN=...` in the shell that starts the AI assistant instead.")
+        return 2
+    try:
+        token = token_store.validate_token(getpass_fn("Paste your Figma read-only token (input hidden): "))
+        if verify:
+            print("checking the token with Figma ...")
+            handle = verifier(token)
+            print(f"token is valid (Figma account: {handle})")
+        token_store.store_token(token)
+    except SkillError as error:
+        print(f"ERROR {error.code}: {redact(error.message)}")
+        if error.hint:
+            print(f"hint: {error.hint}")
+        if verify and error.code in ("FIGMA_UNREACHABLE", "FIGMA_HTTP_ERROR", "FIGMA_RATE_LIMITED"):
+            print("hint: rerun with --no-verify to save the token without checking it online")
+        return 1
+    print(f"saved to {backend}; Figma scripts can use it now (no restart needed)")
+    for name in token_store.ENV_VARS:
+        if (os.environ.get(name) or "").strip():
+            print(f"note: {name} is set in this shell and takes precedence over the saved token")
+            break
+    return 0
+
+
+def clear_token() -> int:
+    """Remove the saved token from the system keychain."""
+    try:
+        removed = token_store.delete_token()
+    except SkillError as error:
+        print(f"ERROR {error.code}: {error.message}")
+        return 1
+    print("removed the saved Figma token" if removed else "no saved Figma token found")
+    return 0
 
 
 def run_checks(skill_dir: Path = SKILL_DIR, project_dir: Optional[Path] = None) -> Dict[str, object]:
@@ -289,7 +353,7 @@ def format_report(report: Dict[str, object], actions: Optional[List[str]] = None
     )
     lines.append(
         f"  {mark(tk['ok'])} Figma Token: "
-        + (f"{tk['envVar']} is set" if tk["ok"] else str(tk.get("hint")))
+        + (f"found ({tk.get('source')})" if tk["ok"] else str(tk.get("hint")))
     )
     if py.get("source") == "skill-venv":
         lines.append(f"tip: run skill scripts with `{py['python']}` (isolated skill venv)")
@@ -305,12 +369,21 @@ def parse_args(argv=None):
                         help="download Playwright Chromium even if system Google Chrome is already installed")
     parser.add_argument("--project", help="optional target project root to also check for Playwright")
     parser.add_argument("--json", action="store_true", help="output structured JSON")
+    parser.add_argument("--set-token", action="store_true",
+                        help="save the Figma token in the system keychain (hidden input; run in your own terminal)")
+    parser.add_argument("--no-verify", action="store_true",
+                        help="with --set-token: skip the online check against Figma GET /v1/me")
+    parser.add_argument("--clear-token", action="store_true", help="remove the saved Figma token from the keychain")
     return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
     """Run environment checks (and optional installation) and print the report."""
     args = parse_args(argv)
+    if args.set_token:
+        return set_token_interactive(verify=not args.no_verify)
+    if args.clear_token:
+        return clear_token()
     project_dir = Path(args.project).resolve() if args.project else None
     actions: List[str] = []
     errors: List[str] = []

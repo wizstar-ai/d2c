@@ -57,16 +57,25 @@ def run_main(main) -> None:
 
 # ---------------------------------------------------------------- credentials
 
+_KNOWN_SECRETS: set = set()
+
+
 def get_token() -> str:
-    """Read the Figma personal access token from the environment only."""
-    token = os.environ.get(TOKEN_ENV, "").strip()
+    """Read the Figma token from FIGMA_ACCESS_TOKEN, FIGMA_TOKEN, or the OS credential store."""
+    from .token_store import resolve_token  # local import: token_store imports this module
+
+    token, _source = resolve_token()
     if not token:
         raise SkillError(
             "FIGMA_TOKEN_MISSING",
-            f"{TOKEN_ENV} is not set",
-            "Create a personal access token in Figma (Settings > Security) with file read access, then "
-            f"export {TOKEN_ENV}=... in the shell that runs the agent. Never paste it into files.",
+            f"no Figma token found in {TOKEN_ENV}, FIGMA_TOKEN or the system keychain",
+            "Create a personal access token in Figma (Settings > Security) with file read access, then ask "
+            "the user to run `python3 <skill>/scripts/doctor.py --set-token` in their own terminal (hidden "
+            f"input, no restart needed), or export {TOKEN_ENV}=... . Never ask for the token in chat or write "
+            "it into files.",
         )
+    if len(token) >= 6:
+        _KNOWN_SECRETS.add(token)
     return token
 
 
@@ -76,9 +85,13 @@ _TOKEN_PATTERNS = [re.compile(r"figd_[A-Za-z0-9_\-]{8,}"), re.compile(r"(X-Figma
 def redact(text: Any) -> str:
     """Remove token values from any text before it is printed or written."""
     out = str(text)
-    token = os.environ.get(TOKEN_ENV, "").strip()
-    if token and len(token) >= 6:
-        out = out.replace(token, "***")
+    secrets = set(_KNOWN_SECRETS)
+    for name in (TOKEN_ENV, "FIGMA_TOKEN"):
+        value = os.environ.get(name, "").strip()
+        if len(value) >= 6:
+            secrets.add(value)
+    for secret in sorted(secrets, key=len, reverse=True):
+        out = out.replace(secret, "***")
     out = _TOKEN_PATTERNS[0].sub("figd_***", out)
     out = _TOKEN_PATTERNS[1].sub(r"\1***", out)
     return out

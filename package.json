@@ -9,7 +9,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "setup": "python3 scripts/doctor.py --install"
+    "setup": "python3 scripts/doctor.py --install",
+    "set-token": "python3 scripts/doctor.py --set-token"
   },
   "dependencies": {
     "playwright": "1.49.1"

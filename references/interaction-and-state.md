@@ -11,14 +11,14 @@
 
 | 层级 | 必须默认实现的内容 | 禁止的偷懒做法 |
 |---|---|---|
-| **1. 真实语义控件与指针反馈** | 按钮/发送/图标操作用 `<button type="button">` 或 UI 库 `Button`；跳转入口用 `<a>` 或路由组件；输入/搜索/提问区用真实 `<input>` / `<textarea>` 或 UI 库 `Input`（将设计稿提示词转为 `placeholder`）；可点击项带 `cursor: pointer`、`:hover` / `:focus-visible` / `:disabled` | 把输入框提示词写成死 `<p>/<span>`；把按钮、Tab、View All、箭头全部写成无事件无指针样式的 `<div>` |
+| **1. 真实语义控件与指针反馈** | 遵循[逐控件选型](component-selection.md#逐控件选型)，优先使用项目 `Button`、`Input`、`TextArea` 等组件，输入提示用 `placeholder`。跳转用路由组件或 `<a>`。保留 `cursor: pointer`、`:hover` / `:focus-visible` / `:disabled` | 用静态文字代替输入框，或用无事件的 `<div>` 模拟操作 |
 | **2. 组件内自包含 UI 状态** | 用 `useState`（React）或 `ref`（Vue 3）接通组件内闭环交互：① **Tab / 胶囊分类 / 模版或规格单选**（点击真实切换选中高亮态）；② **受控输入框**（可真实打字、清空、回车/点发送触发提交）；③ **下拉框 / 折叠区 / 开关 / 本地弹窗**（点击真实展开与收起；无独立展开态画板时复用项目已装 UI 库 `Select / Dropdown / Modal`） | 不声明任何 `useState` / `v-model`，点击 Tab、下拉箭头或发送按钮毫无反应 |
 | **3. 结构化 Mock 数据驱动** | 列表、推荐流、卡片网格必须抽象为类型化数据数组（默认使用 `import` 了真实导出素材图片的 `DEFAULT_MOCK_*` 常量渲染），支持按当前选中的 Tab 或搜索词做本地过滤/切换演示 | 在 JSX / Template 里把 6 张卡片硬编码复制粘贴成 6 段静态 DOM |
 | **4. 对外 `View Contract` Props** | 为后续对接业务容器（`PageContainer`）预留清晰的可选 Props 接口：数据输入（如 `items?`、`loading?`、`defaultTab?`）与事件回调（如 `onSubmit?(value)`、`onTabChange?(tab)`、`onSelect?(item)`、`onViewAll?()`）；外部未传回调时执行无害的本地状态更新 | 组件零 Props 写死成孤岛，或胡乱编造不存在的后端 API URL 发起报错请求 |
 
-## 3. 原生语义标签的无损像素重置（保还原度技巧）
+## 3. 仅在 L4 回退时重置原生控件样式
 
-把 `<div>` 换成 `<button>` 或 `<input>` 时，用下述 CSS 重置浏览器默认外观，即可**同时拿到 100% 像素级设计还原度与原生键盘/点击交互能力**：
+确认符合 [L4 边界](component-selection.md#3-仅限走-l4-的边界严格收紧) 后，可按下例重置原生按钮和输入框的浏览器默认外观。保留键盘操作和可见焦点，再通过浏览器测量确认效果。
 
 ```css
 /* 消除浏览器默认按钮边框、灰底与内边距，完全由设计稿样式接管 */

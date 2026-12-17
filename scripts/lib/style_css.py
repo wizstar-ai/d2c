@@ -451,7 +451,9 @@ def visual_css(ir: Dict[str, Any], asset_urls: Dict[str, str]) -> List[str]:
         ]
         uniform = all(weight is None for weight in weights)
         weight = fmt(border.get("strokeWeight") or 1)
-        if is_gradient_stroke:
+        if ir.get("type") == "LINE" and (ir.get("asset") or {}).get("plainLine"):
+            out.append(f"border-top: {weight}px solid {stroke_value};")
+        elif is_gradient_stroke:
             # 渐变描边：CSS border 不接受渐变色，改用合法的 border-image
             out.append(f"border: {weight}px solid transparent;")
             out.append(f"border-image: {stroke_value} 1;")

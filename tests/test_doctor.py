@@ -25,10 +25,12 @@ class TestDoctorChecks(unittest.TestCase):
             self.assertNotIn(secret, str(res))
 
     def test_figma_token_missing_reports_hint(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+             mock.patch("lib.token_store.read_store", return_value=None):
             res = doctor.check_figma_token()
             self.assertFalse(res["ok"])
             self.assertIn("FIGMA_ACCESS_TOKEN", res["hint"])
+            self.assertIn("--set-token", res["hint"])
 
     def test_browser_reuses_system_chrome_when_no_playwright_chromium(self):
         with mock.patch.object(doctor, "detect_playwright_chromium", return_value=None), \

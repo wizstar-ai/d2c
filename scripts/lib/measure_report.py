@@ -55,15 +55,15 @@ def build_prescriptions(visual: dict, size_delta: dict, props: dict) -> list[str
         if dead_inputs:
             names = ", ".join(f"{d['name']} ({d['nodeId']})" for d in dead_inputs[:3])
             tips.append(
-                f"dead static input box ({names}): replace static placeholder text with a real controlled "
-                "<input> / <textarea placeholder=\"...\"> (or UI library Input) bound to useState / v-model."
+                f"dead static input box ({names}): use the project's controlled Input / TextArea with a placeholder "
+                "and useState / v-model. Use <input> or <textarea> only for a justified L4 fallback."
             )
         if dead_clicks:
             names = ", ".join(f"{d['name']} ({d['nodeId']})" for d in dead_clicks[:4])
             tips.append(
                 f"dead static <div>/<span> controls ({names}): deliver an interactive PageView per "
-                "references/interaction-and-state.md — use <button type=\"button\"> / <a> / UI library components "
-                "with cursor:pointer, internal useState/ref state (tab/selection/dropdown), and typed callback props."
+                "references/interaction-and-state.md. Prefer project controls, links for navigation and <button> "
+                "only for L4. Wire up cursor:pointer, useState/ref (tab/selection/dropdown) and callback props."
             )
     shifts: dict[tuple[str, int], int] = {}
     for d in props.get("differences") or []:
