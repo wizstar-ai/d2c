@@ -113,7 +113,7 @@ From a real-world project (a Christmas blind-box campaign page, the combined hov
 Send this sentence to your AI assistant (Claude Code, Codex, Cursor, etc.):
 
 ```text
-Download and install this skill: https://github.com/anxy352/d2c
+Download and install this skill: https://github.com/biubiu-agent/d2c.git
 ```
 
 The AI puts the skill into its own skills directory. Runtime dependencies (Pillow, Playwright) are installed automatically on first use via `python3 scripts/doctor.py --install`, only inside the skill directory, never touching your project.
@@ -122,7 +122,7 @@ The AI puts the skill into its own skills directory. Runtime dependencies (Pillo
 <summary>Manual install</summary>
 
 ```bash
-git clone --depth 1 https://github.com/anxy352/d2c.git ~/.claude/skills/d2c   # for Codex use ~/.codex/skills/d2c
+git clone --depth 1 https://github.com/biubiu-agent/d2c.git ~/.claude/skills/d2c   # for Codex use ~/.codex/skills/d2c
 
 # Optional: install runtime dependencies in advance (skips what's installed; skips the 150MB Chromium download if Chrome exists)
 cd ~/.claude/skills/d2c && npm run setup
