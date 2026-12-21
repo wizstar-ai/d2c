@@ -113,7 +113,7 @@ flowchart LR
 把下面这句话发给你的 AI 助手（Claude Code、Codex、Cursor 等）：
 
 ```text
-下载并安装此 Skill：https://github.com/biubiu-agent/d2c.git
+下载并安装此 Skill：https://github.com/wizstar-ai/d2c.git
 ```
 
 AI 会把 Skill 放到它自己的 Skills 目录。运行依赖（Pillow、Playwright）在首次使用时由 AI 自动执行 `python3 scripts/doctor.py --install` 安装，只装在 Skill 目录内，不改动业务项目。
@@ -122,7 +122,7 @@ AI 会把 Skill 放到它自己的 Skills 目录。运行依赖（Pillow、Playw
 <summary>手动安装</summary>
 
 ```bash
-git clone --depth 1 https://github.com/biubiu-agent/d2c.git ~/.claude/skills/d2c   # Codex 换成 ~/.codex/skills/d2c
+git clone --depth 1 https://github.com/wizstar-ai/d2c.git ~/.claude/skills/d2c   # Codex 换成 ~/.codex/skills/d2c
 
 # 可选：提前安装运行依赖（已装的会跳过；本机有 Chrome 时跳过 150MB Chromium 下载）
 cd ~/.claude/skills/d2c && npm run setup
