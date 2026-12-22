@@ -589,4 +589,4 @@ d2c/
 
 ## 许可证
 
-[MIT License](LICENSE)
+[MIT License](LICENSE) · [第三方许可](THIRD_PARTY_NOTICES.md)

@@ -589,4 +589,4 @@ d2c/
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
