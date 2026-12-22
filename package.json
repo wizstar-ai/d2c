@@ -1,6 +1,6 @@
 {
   "name": "d2c-skill",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Browser runtime for measure.py (Playwright). Run `npm install && npx playwright install chromium` here.",
   "license": "MIT",

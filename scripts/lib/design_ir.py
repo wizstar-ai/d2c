@@ -18,7 +18,7 @@ VECTOR_TYPES = {"VECTOR", "BOOLEAN_OPERATION", "STAR", "POLYGON", "ELLIPSE", "LI
 # 整体可导出为单张 SVG 的向量叶类型（RECTANGLE/ELLIPSE 常带 IMAGE 填充，不算向量叶）
 VECTOR_LEAF_TYPES = {"VECTOR", "BOOLEAN_OPERATION", "LINE", "STAR", "REGULAR_POLYGON"}
 VECTOR_CONTAINER_TYPES = {"GROUP", "FRAME", "INSTANCE", "COMPONENT", "COMPONENT_SET"}
-# denoise 分类用：纯装饰的 Figma 图形类型（移植自 figma-to-code denoise.py）
+# 无文本时可作为装饰素材导出的 Figma 图形类型。
 DECORATIVE_TYPES = {"LINE", "ELLIPSE", "VECTOR", "RECTANGLE", "POLYGON", "STAR", "BOOLEAN_OPERATION"}
 
 
@@ -59,7 +59,7 @@ def is_vector_only_subtree(node: Node, max_depth: int = 10) -> bool:
 
 
 def node_tags(node: Node) -> List[str]:
-    """标注节点性质，供「装饰优先合图 / 内容优先 CSS」决策（移植自 denoise.py）。"""
+    """标出文本、装饰、组件实例和遮罩，供图形导出与组件选型使用。"""
     tags: List[str] = []
     node_type = node.get("type", "")
     has_text = _raw_has_text_descendant(node)

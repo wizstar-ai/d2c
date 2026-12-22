@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Shared CSS fidelity conversion from normalized Figma facts to CSS declarations.
 
-Consumed by both the React/CSS renderer (`figma_to_react`) and the verification side
-(`token_style_evidence`, `style_reference`). Pure functions only: they take normalized
-Figma facts and return CSS strings or values. They choose no component, no DOM structure,
-and no positioning — placement is decided by the Layout IR.
+The outline and skeleton generators use these helpers to express Figma
+properties as CSS. The graphics module also uses the shared number formatter.
 """
 from __future__ import annotations
 
@@ -107,7 +105,6 @@ def css_paint(
         return None
     if ptype and ptype.startswith("GRADIENT_"):
         # 精确渐变：线性做 stop 投影到渐变线，径向/角向还原椭圆半径+圆心/起始角
-        # （借鉴 figma-to-code，取代原先直接套用归一化 position 的粗糙实现）。
         width = float((box or {}).get("width") or 0)
         height = float((box or {}).get("height") or 0)
         return _gradient_css(p, width, height, css_rgb)
@@ -264,7 +261,7 @@ def layout_css(ir: Dict[str, Any], parent: Optional[Dict[str, Any]]) -> List[str
     elif layout.get("display") in ("flow", "grid"):
         flow_parent = layout.get("flowParentCss")
         if flow_parent:
-            # node_classifier 已把自由布局子节点换算成 flex 纵向流或 grid（移植自 figma-to-code）
+            # 直接使用布局分类阶段计算的 flex 或 grid 容器样式。
             out += [f"{prop}: {value};" for prop, value in flow_parent.items()]
     sizing = layout.get("sizing") or {}
     flow_css = layout.get("flowCss") or {}

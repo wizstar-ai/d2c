@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""figma_fidelity.py — 高保真 CSS 换算工具（借鉴 figma-to-code）。
+"""figma_fidelity.py — 高保真 CSS 换算工具。
 
 集中放置与「还原度」强相关、且不依赖本 skill IR 结构的纯函数：
   - 弧度和像素单位换算
