@@ -11,6 +11,10 @@
 
 **一句话说明**：你把 Figma 链接（可附带 PRD）发给 Claude Code / Codex 等 AI 助手，它会按这个 Skill 的流程：找到要做的画板 → 读取精确的设计数据 → 复用项目里已有的组件和 Token 写代码 → 打开浏览器截图并逐项比对 → 根据差异修复。最终是否“已还原”由脚本按固定阈值计算，**AI 不能自己宣布完成**。
 
+[![观看 D2C Skill 演示，了解 AI 如何复用组件、实现交互并在浏览器中修复和复测](docs/showcase/demo-zh.jpg)](https://d2c.baidu.com/#/?demo=video&lang=zh)
+
+[观看 78 秒演示](https://d2c.baidu.com/#/?demo=video&lang=zh) · [快速开始](#快速开始)
+
 ---
 
 ## 目录

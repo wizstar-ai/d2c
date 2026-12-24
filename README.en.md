@@ -11,6 +11,10 @@
 
 **In one sentence**: you send a Figma link (optionally with a PRD) to an AI assistant like Claude Code or Codex, and it follows this skill's workflow: find the right frames → read precise design data → write code reusing your project's components and tokens → screenshot in a browser and compare item by item → repair based on the diff. Whether the result counts as "restored" is computed by a script against fixed thresholds — **the AI cannot declare success by itself**.
 
+[![Watch D2C Skill reuse components, implement interactions and verify fixes in the browser](docs/showcase/demo-en.jpg)](https://d2c.baidu.com/#/?demo=video&lang=en)
+
+[Watch the 72-second demo](https://d2c.baidu.com/#/?demo=video&lang=en) (English audio and captions) · [Quick start](#quick-start)
+
 ---
 
 ## Table of Contents
