@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 184" width="850" height="184" role="img">
+  <title>D2C workflow</title>
+  <rect width="850" height="184" rx="16" fill="#f6f8fc"/>
+  <g font-family="system-ui, sans-serif" text-anchor="middle">
+    <rect x="23" y="20" width="236" height="90" rx="12" fill="#fff" stroke="#cfdaeb" stroke-width="1.5"/>
+    <text x="141" y="57" font-size="23" font-weight="650" fill="#142b50">Read</text>
+    <text x="141" y="87" font-size="18" fill="#455978">Figma + project</text>
+    <path d="M270 65h26m-7-7 7 7-7 7" stroke="#4e6da1" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="307" y="20" width="236" height="90" rx="12" fill="#fff" stroke="#cfdaeb" stroke-width="1.5"/>
+    <text x="425" y="57" font-size="23" font-weight="650" fill="#142b50">Build</text>
+    <text x="425" y="87" font-size="18" fill="#455978">Interactive UI</text>
+    <path d="M554 65h26m-7-7 7 7-7 7" stroke="#4e6da1" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="591" y="20" width="236" height="90" rx="12" fill="#e8f7f2" stroke="#a3deca" stroke-width="1.5"/>
+    <text x="709" y="57" font-size="23" font-weight="650" fill="#01644f">Verify</text>
+    <text x="709" y="87" font-size="18" fill="#455978">Browser checks</text>
+    <path d="M709 111v28q0 9-9 9H434q-9 0-9-9v-21m-6 6 6-6 6 6" fill="none" stroke="#2455ca" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="434" y="132" width="266" height="33" rx="10" fill="#f6f8fc"/>
+    <text x="567" y="154" font-size="16" font-weight="550" fill="#204fb5">Fix and retest · up to 3 rounds</text>
+  </g>
+</svg>
