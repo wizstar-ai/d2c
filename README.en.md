@@ -7,86 +7,108 @@
 
 **English** | [中文](README.md)
 
-**D2C turns Figma designs into interactive pages in your existing codebase.** Your AI coding assistant reuses your components, checks the result against Figma in a browser, fixes discrepancies, and runs the checks again.
+**Turn Figma designs into working UI. Let your coding assistant check and fix its own work.**
 
-[Quick start](#quick-start) · [Try the live demo](https://d2c.baidu.com/#/?lang=en) · [Docs](#documentation)
+D2C is an open-source skill that builds interactive pages with your existing components. It runs the page in a browser, checks it against Figma, and fixes discrepancies. You get the code, a visual comparison, and a report of what still needs attention.
 
-[![Watch D2C wire up interactions, reuse a popover, and restore a missing glow in the browser](docs/showcase/demo-en.jpg)](https://d2c.baidu.com/#/?demo=video&lang=en)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Live site](https://d2c.baidu.com/#/?lang=en) · [Docs](#documentation)
 
-[Watch the demo in English · 72 seconds](https://d2c.baidu.com/#/?demo=video&lang=en)
+[![Watch D2C implement interactions, reuse a popover, and restore a missing glow](docs/showcase/demo-en.jpg)](https://d2c.baidu.com/#/?demo=video&lang=en)
 
-## Why D2C?
+[Watch the 72-second demo](https://d2c.baidu.com/#/?demo=video&lang=en) · A glow disappears behind a gift box. See how the assistant finds the layer blocking it.
 
-| Where you spend time | What D2C does |
-| --- | --- |
-| Sending screenshots back and forth to explain a mismatch | **Visual fidelity** · Compares the page with Figma, identifies the element and property, and retests the fix. |
-| Wiring up controls that look right but do nothing | **Working interactions** · Maps requirements to UI states, implements filters, dialogs, and retries, then tests them in a browser. |
-| Editing three copies of the same card | **Maintainable code** · Uses existing components and design tokens, then turns repeated cards into one shared component. |
+## What you get in your codebase
+
+Take an article list with category tabs and three cards. Here’s what to look for when reviewing the result.
+
+- **Visual fidelity.** If the cards are too far apart, the report ties the browser measurements to specific Figma nodes and shows which dimensions or positions differ.
+- **Working interactions.** Selecting a category filters the list. Selecting **All** brings back the three cards.
+- **Maintainable code.** The cards share a component. You can hide all three summaries in one place without touching the filter logic.
 
 ## Quick start
 
-### 1. Install
+Use an AI coding assistant that supports `SKILL.md` and can run terminal commands. You’ll need Python 3.9+ and Node.js 18+.
 
-Send this to an AI coding assistant that supports `SKILL.md` and can run terminal commands.
+**Install the skill.** Send this to your assistant. It installs dependencies in the skill directory on first use.
 
 ```text
 Download and install this skill from https://github.com/wizstar-ai/d2c.git
 ```
 
-Requires Python 3.9+ and Node.js 18+. On first use, the assistant installs dependencies in the skill directory. [Manual installation](docs/getting-started.en.md#install-the-skill)
-
-### 2. Try the coupon card without a Figma token
+**Try a design review without a Figma token.** The repository includes two versions of a coupon card. One has deliberate mistakes.
 
 ```text
-Use the examples/coupon-card sample bundled with D2C.
-In a temporary directory, measure correct.html and buggy.html
-against the same reference. Show me both verdicts and the
-visual diffs. Leave the code unchanged.
+Use D2C’s examples/coupon-card sample in a temporary directory.
+Measure buggy.html and correct.html against the same reference.
+Show both reports and visual diffs. Leave the code unchanged.
 ```
 
-[Run the offline demo from the terminal](docs/getting-started.en.md#offline-demo)
-
-### 3. Build a page in your project
-
-[Configure a read-only Figma token](docs/getting-started.en.md#configure-figma-access) on your machine. Open your assistant at the root of a React or Vue 3 project. Here’s a prompt for an article list. Replace the placeholder with your frame link.
+**Build from your own design.** [Configure read-only Figma access](docs/getting-started.en.md#configure-figma-access) locally. Open your assistant at the root of a React or Vue 3 project and adapt this prompt to your frame and interactions.
 
 ```text
-Use D2C to build this page: <Figma frame URL>
-Reuse the project’s components. Filter articles by category
-and restore the full list when I select All.
-Test both states in a browser, fix any discrepancies, and show me the diffs.
+Use D2C to build this article list: <Figma frame URL>
+Reuse our components. Filter articles by category and show all
+articles again when I select All. Test both actions in a browser,
+fix visual discrepancies, and show me the verification report.
 ```
 
-Working with several frames? Include the requirements document so the assistant can match each requirement to a frame and flag missing states. [More examples](docs/getting-started.en.md#usage-examples)
-
-## What a verification report tells you
-
-Here’s the browser check for `buggy.html` from the coupon example. Look just to the right of the blue button. The arrow in the design is missing from the implementation.
-
-![Coupon card comparison. Left to right, the reference design, the browser screenshot, and the differences in red.](docs/showcase/coupon-card-diff.png)
-
-| Check | Design | Browser |
-| --- | --- | --- |
-| Title font size | 20 px | 18 px |
-| Button radius | 6 px | 4 px |
-| Right arrow | Present | Missing |
-
-Against the same reference, `correct.html` passed and `buggy.html` failed. The report flagged **five property differences and one missing icon**.
-
-[See the hover state and visual diff from a real project](docs/workflow.en.md#see-it-in-action)
+[Manual installation](docs/getting-started.en.md#install-the-skill) · [Offline commands](docs/getting-started.en.md#offline-demo) · [More examples](docs/getting-started.en.md#usage-examples)
 
 ## How it works
 
-![D2C reads the design and project, builds interactive components, and checks them in a browser. Discrepancies go back for up to three rounds of fixes and retesting.](docs/showcase/workflow-en.svg)
+A **Figma node ID** connects a design layer to an element in your code and to its rendered counterpart in the browser. The assistant adds `data-figma-node` to key elements. The measurement script uses that attribute to find each element and read its actual size, position, and computed styles.
 
-The assistant interprets requirements, writes code, and fixes discrepancies. [`measure.py`](scripts/measure.py) applies fixed thresholds to browser measurements. **The report flags anything it couldn’t verify** and lists any differences left after up to three rounds of fixes.
+![Six steps from scoping the work and reading the project to choosing components, implementing the UI, measuring it in a browser, and fixing it. Fixes return to implementation and verification.](docs/showcase/workflow-en.svg)
+
+### 01–02 · Match requirements to frames and inspect the project
+
+With a single frame, the assistant can read the design directly. For a full Figma file and a product brief, the assistant maps each requirement to a frame, flags missing states or ambiguous versions, and identifies tasks that can run in parallel based on dependencies and target directories.
+
+[`figma_fetch.py`](scripts/figma_fetch.py) reads layout constraints, text styles, and image crops. [`detect_project.py`](scripts/detect_project.py) finds the UI libraries, local components, props, and style tokens already in use.
+
+### 03–04 · Reuse components and wire up interactions
+
+Consider a custom dialog. The assistant checks whether an existing variant or a local style override will work. Even with a custom body, the dialog can keep the library’s focus management, backdrop, and close behavior. [See the four reuse levels](references/component-selection.md).
+
+The assistant extracts shared components and deduplicates exported assets. Components handle local state such as tab selection and text input. Props and callbacks connect them to your application.
+
+### 05–06 · Measure in a browser, fix, and retest
+
+[`measure.py`](scripts/measure.py) can click, hover, or type before capturing a state and comparing it with the corresponding frame. The pixel diff shows **where** the page differs. The property report shows **by how much**. The assistant can make up to three rounds of fixes, checking the same state after each round.
+
+The script applies fixed thresholds. If the visual checks pass but a missing font prevents full verification, the verdict is `RESTORED_WITH_GAPS`. [See all verdicts and thresholds](docs/workflow.en.md#verdicts--thresholds).
+
+## The button is 8 px too low. What should change?
+
+Here’s the built-in coupon card. Compare the design on the left with the browser screenshot in the middle. The diff on the right highlights the displaced button and missing arrow in red.
+
+![Coupon card reference, browser screenshot, and pixel diff. The button sits too low and the arrow is missing.](docs/showcase/coupon-card-diff.png)
+
+Two measurements point to the same cause. The description sits **4 px too low** and the button label sits **8 px too low**. The parent column uses a 16 px gap where the design calls for 12 px. The extra 4 px accumulates across two gaps.
+
+We changed one line in a temporary copy of the sample and measured it again.
+
+```diff
+- gap: 16px;
++ gap: 12px;
+```
+
+| Version | Changed pixels | Property differences | Arrow |
+| --- | ---: | ---: | --- |
+| [Buggy sample](examples/coupon-card/buggy.html) | 15.0% | 5 | Missing |
+| Gap fix only | 8.0% | 3 | Missing |
+| [Correct sample](examples/coupon-card/correct.html) | 1.7% | 0 | Matched |
+
+**One change fixed both offsets.** The middle version cleared the visual thresholds. The detailed report still flagged the title size, button color, corner radius, and missing arrow.
+
+All three measurements used the same reference and browser environment. Font rendering and browser versions can affect the numbers.
 
 ## Documentation
 
-- [Installation and usage examples](docs/getting-started.en.md) · Supported stacks, Figma setup, and five common tasks
-- [Workflow and verification](docs/workflow.en.md) · Component selection, fidelity metrics, and verdicts
-- [CLI reference](docs/cli.en.md) · Script options and runnable commands
-- [Troubleshooting and limitations](docs/troubleshooting.en.md) · Common errors, data handling, and development tests
+- [Installation and usage](docs/getting-started.en.md) · Setup, supported stacks, and example prompts
+- [Six-step workflow](docs/workflow.en.md) · Inputs, outputs, verdicts, and a real project comparison
+- [CLI reference](docs/cli.en.md) · Design data, component checks, browser measurements, and batch tasks
+- [Troubleshooting and limitations](docs/troubleshooting.en.md) · Common errors, data handling, and known limits
 
 ## License
 
